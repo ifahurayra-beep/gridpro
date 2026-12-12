@@ -47,9 +47,33 @@ enum class RibbonTab(val label: String) {
     FILE("File"),
     HOME("Home"),
     INSERT("Insert"),
+    PAGE_LAYOUT("Page Layout"),
     FORMULAS("Formulas"),
     DATA("Data"),
     VIEW("View")
+}
+
+enum class SheetViewMode(val label: String) {
+    NORMAL("Normal"),
+    PAGE_LAYOUT("Page Layout"),
+    PAGE_BREAK_PREVIEW("Page Break Preview")
+}
+
+enum class PageOrientation(val label: String) {
+    PORTRAIT("Portrait"),
+    LANDSCAPE("Landscape")
+}
+
+enum class PagePaperSize(val label: String, val widthPt: Float, val heightPt: Float) {
+    A4("A4", 595f, 842f),
+    LETTER("Letter", 612f, 792f),
+    LEGAL("Legal", 612f, 1008f)
+}
+
+enum class PageMargins(val label: String, val horizontalPt: Float, val verticalPt: Float) {
+    NORMAL("Normal", 48f, 54f),
+    NARROW("Narrow", 24f, 36f),
+    WIDE("Wide", 72f, 72f)
 }
 
 enum class InspectorTab(val label: String) {
@@ -99,6 +123,11 @@ data class WorkspaceUiState(
     val showFormulas: Boolean = false,
     val tabletopSplit: Boolean = false,
     val findBarVisible: Boolean = false,
+    val sheetViewMode: SheetViewMode = SheetViewMode.NORMAL,
+    val pageOrientation: PageOrientation = PageOrientation.PORTRAIT,
+    val pagePaperSize: PagePaperSize = PagePaperSize.A4,
+    val pageMargins: PageMargins = PageMargins.NORMAL,
+    val pageScalePercent: Int = 100,
     val syncStatus: SyncStatus = SyncStatus.READY,
     val isCloudSynced: Boolean = false,
     val canUndo: Boolean = false,
@@ -111,6 +140,69 @@ data class WorkspaceUiState(
 
     val activeEvaluatedCells: Map<String, EvaluatedCell>
         get() = evaluatedWorkbook[activeSheetId].orEmpty()
+}
+
+data class PageLayoutMetrics(
+    val pageBreakEndCols: Set<Int>,
+    val pageStartCols: Map<Int, Int>,
+    val rowsPerPage: Int,
+    val firstPageColCount: Int,
+    val lastColOfFirstPage: Int
+)
+
+fun computePageLayoutMetrics(state: WorkspaceUiState): PageLayoutMetrics {
+    val colCount = state.colCount.toInt().coerceAtLeast(1)
+    val pageWidthPt = if (state.pageOrientation == PageOrientation.PORTRAIT) {
+        state.pagePaperSize.widthPt
+    } else {
+        state.pagePaperSize.heightPt
+    }
+    val pageHeightPt = if (state.pageOrientation == PageOrientation.PORTRAIT) {
+        state.pagePaperSize.heightPt
+    } else {
+        state.pagePaperSize.widthPt
+    }
+    val scaleFactor = 100f / state.pageScalePercent.coerceIn(40, 160)
+    val printableWidthDp = (pageWidthPt - 2f * state.pageMargins.horizontalPt).coerceAtLeast(160f) * 1.14f * scaleFactor
+    val printableHeightPt = (pageHeightPt - 2f * state.pageMargins.verticalPt).coerceAtLeast(180f) * scaleFactor
+    val rowsPerPage = (printableHeightPt / 22f).toInt().coerceIn(5, 120)
+
+    val breakCols = LinkedHashSet<Int>()
+    val startCols = LinkedHashMap<Int, Int>()
+    var currentWidth = 0f
+    var pageColIdx = 0
+    var firstPageCols = 0
+    var firstPageLastCol = 0
+    startCols[0] = 0
+
+    for (c in 0 until colCount) {
+        val letter = CellCoord.colToLetters(c)
+        val w = (state.columnWidths[letter] ?: 110).toFloat()
+        if (currentWidth > 0f && currentWidth + w > printableWidthDp) {
+            breakCols.add(c - 1)
+            if (pageColIdx == 0) {
+                firstPageCols = c
+                firstPageLastCol = c - 1
+            }
+            pageColIdx++
+            startCols[c] = pageColIdx
+            currentWidth = w
+        } else {
+            currentWidth += w
+        }
+    }
+    if (pageColIdx == 0) {
+        firstPageCols = colCount
+        firstPageLastCol = colCount - 1
+    }
+
+    return PageLayoutMetrics(
+        pageBreakEndCols = breakCols,
+        pageStartCols = startCols,
+        rowsPerPage = rowsPerPage,
+        firstPageColCount = firstPageCols,
+        lastColOfFirstPage = firstPageLastCol
+    )
 }
 
 class SpreadsheetViewModel(
@@ -1129,5 +1221,25 @@ class SpreadsheetViewModel(
 
     fun toggleFindBar(visible: Boolean? = null) {
         _workspace.update { it.copy(findBarVisible = visible ?: !it.findBarVisible) }
+    }
+
+    fun setSheetViewMode(mode: SheetViewMode) {
+        _workspace.update { it.copy(sheetViewMode = mode) }
+    }
+
+    fun setPageOrientation(orientation: PageOrientation) {
+        _workspace.update { it.copy(pageOrientation = orientation) }
+    }
+
+    fun setPagePaperSize(size: PagePaperSize) {
+        _workspace.update { it.copy(pagePaperSize = size) }
+    }
+
+    fun setPageMargins(margins: PageMargins) {
+        _workspace.update { it.copy(pageMargins = margins) }
+    }
+
+    fun setPageScalePercent(percent: Int) {
+        _workspace.update { it.copy(pageScalePercent = percent.coerceIn(40, 160)) }
     }
 }

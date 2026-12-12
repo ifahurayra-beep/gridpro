@@ -31,13 +31,19 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Article
+import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.BorderOuter
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.CropLandscape
+import androidx.compose.material.icons.filled.CropPortrait
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FileDownload
@@ -55,6 +61,7 @@ import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Percent
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.PivotTableChart
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.ScatterPlot
 import androidx.compose.material.icons.filled.Search
@@ -62,6 +69,7 @@ import androidx.compose.material.icons.filled.ShowChart
 import androidx.compose.material.icons.filled.Splitscreen
 import androidx.compose.material.icons.filled.TableRows
 import androidx.compose.material.icons.filled.ViewColumn
+import androidx.compose.material.icons.filled.ViewModule
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -83,6 +91,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -94,9 +104,14 @@ import com.example.data.CellFillToken
 import com.example.data.CellNumberFormat
 import com.example.data.ChartType
 import com.example.ui.InspectorTab
+import com.example.ui.PageMargins
+import com.example.ui.PageOrientation
+import com.example.ui.PagePaperSize
 import com.example.ui.RibbonTab
+import com.example.ui.SheetViewMode
 import com.example.ui.SyncStatus
 import com.example.ui.WorkspaceUiState
+import com.example.ui.computePageLayoutMetrics
 import com.example.ui.theme.CellFillAmber
 import com.example.ui.theme.CellFillCoral
 import com.example.ui.theme.CellFillMint
@@ -151,7 +166,12 @@ fun DesktopRibbonHeader(
     onToggleShowFormulas: () -> Unit,
     onToggleFreezeTopRow: () -> Unit,
     onToggleFreezeFirstCol: () -> Unit,
-    onToggleTabletopSplit: () -> Unit
+    onToggleTabletopSplit: () -> Unit,
+    onSetPageOrientation: (PageOrientation) -> Unit,
+    onSetPagePaperSize: (PagePaperSize) -> Unit,
+    onSetPageMargins: (PageMargins) -> Unit,
+    onSetPageScalePercent: (Int) -> Unit,
+    onSetSheetViewMode: (SheetViewMode) -> Unit
 ) {
     val sheetColors = LocalSpreadsheetColors.current
     val activeCellStyle = state.cells[state.activeCell.toA1()]?.style
@@ -531,6 +551,89 @@ fun DesktopRibbonHeader(
                         }
                     }
 
+                    RibbonTab.PAGE_LAYOUT -> {
+                        val metrics = remember(
+                            state.colCount,
+                            state.columnWidths,
+                            state.pageOrientation,
+                            state.pagePaperSize,
+                            state.pageMargins,
+                            state.pageScalePercent
+                        ) { computePageLayoutMetrics(state) }
+
+                        RibbonGroup("Orientation") {
+                            RibbonToggleButton(
+                                icon = Icons.Default.CropPortrait,
+                                label = "Portrait",
+                                active = state.pageOrientation == PageOrientation.PORTRAIT,
+                                onClick = { onSetPageOrientation(PageOrientation.PORTRAIT) },
+                                testTag = "ribbon_orientation_portrait"
+                            )
+                            RibbonToggleButton(
+                                icon = Icons.Default.CropLandscape,
+                                label = "Landscape",
+                                active = state.pageOrientation == PageOrientation.LANDSCAPE,
+                                onClick = { onSetPageOrientation(PageOrientation.LANDSCAPE) },
+                                testTag = "ribbon_orientation_landscape"
+                            )
+                        }
+                        RibbonDivider()
+                        RibbonGroup("Page Setup") {
+                            PageSizeMenuButton(
+                                current = state.pagePaperSize,
+                                onSelect = onSetPagePaperSize
+                            )
+                            PageMarginsMenuButton(
+                                current = state.pageMargins,
+                                onSelect = onSetPageMargins
+                            )
+                        }
+                        RibbonDivider()
+                        RibbonGroup("Scale") {
+                            RibbonButton(
+                                Icons.Default.Remove,
+                                "Scale Down",
+                                onClick = { onSetPageScalePercent(state.pageScalePercent - 10) },
+                                testTag = "ribbon_page_scale_down"
+                            )
+                            RibbonChipButton("${state.pageScalePercent}%") {
+                                onSetPageScalePercent(100)
+                            }
+                            RibbonButton(
+                                Icons.Default.Add,
+                                "Scale Up",
+                                onClick = { onSetPageScalePercent(state.pageScalePercent + 10) },
+                                testTag = "ribbon_page_scale_up"
+                            )
+                        }
+                        RibbonDivider()
+                        RibbonGroup("Page View") {
+                            RibbonToggleButton(
+                                Icons.Default.GridOn,
+                                "Normal View",
+                                active = state.sheetViewMode == SheetViewMode.NORMAL,
+                                onClick = { onSetSheetViewMode(SheetViewMode.NORMAL) }
+                            )
+                            RibbonToggleButton(
+                                Icons.Default.Article,
+                                "Page Layout",
+                                active = state.sheetViewMode == SheetViewMode.PAGE_LAYOUT,
+                                onClick = { onSetSheetViewMode(SheetViewMode.PAGE_LAYOUT) }
+                            )
+                            RibbonToggleButton(
+                                Icons.Default.ViewModule,
+                                "Page Break Preview",
+                                active = state.sheetViewMode == SheetViewMode.PAGE_BREAK_PREVIEW,
+                                onClick = { onSetSheetViewMode(SheetViewMode.PAGE_BREAK_PREVIEW) }
+                            )
+                            RibbonChipButton(
+                                "${metrics.firstPageColCount}C×${metrics.rowsPerPage}R"
+                            ) {
+                                onSetSheetViewMode(SheetViewMode.PAGE_LAYOUT)
+                            }
+                        }
+                    }
+
                     RibbonTab.FORMULAS -> {
                         RibbonGroup("Function Library") {
                             RibbonButton(Icons.Default.Functions, "Insert fx", onClick = onOpenFunctionPicker, testTag = "ribbon_fx_library")
@@ -649,24 +752,11 @@ private fun QuickAccessIcon(
 
 @Composable
 private fun RibbonGroup(title: String, content: @Composable () -> Unit) {
-    val dense = LocalDenseDesktopRibbon.current
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(if (dense) 0.dp else 2.dp)
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            content()
-        }
-        if (!dense) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+        content()
     }
 }
 
@@ -675,7 +765,7 @@ private fun RibbonDivider() {
     val dense = LocalDenseDesktopRibbon.current
     VerticalDivider(
         modifier = Modifier
-            .height(if (dense) 22.dp else 44.dp)
+            .height(if (dense) 20.dp else 24.dp)
             .padding(horizontal = 4.dp),
         color = LocalSpreadsheetColors.current.gridLine
     )
@@ -689,51 +779,23 @@ private fun RibbonButton(
     testTag: String? = null
 ) {
     val dense = LocalDenseDesktopRibbon.current
+    val buttonSize = if (dense) 30.dp else 34.dp
     Surface(
         color = Color.Transparent,
         shape = RoundedCornerShape(6.dp),
         modifier = Modifier
+            .size(buttonSize)
+            .pointerHoverIcon(PointerIcon.Hand)
             .clickable(onClick = onClick)
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
     ) {
-        if (dense) {
-            Row(
-                modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = label,
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(15.dp)
-                )
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1
-                )
-            }
-        } else {
-            Column(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = label,
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1
-                )
-            }
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(if (dense) 17.dp else 19.dp)
+            )
         }
     }
 }
@@ -747,53 +809,23 @@ private fun RibbonToggleButton(
     testTag: String? = null
 ) {
     val dense = LocalDenseDesktopRibbon.current
+    val buttonSize = if (dense) 30.dp else 34.dp
     Surface(
         color = if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
         shape = RoundedCornerShape(6.dp),
         modifier = Modifier
+            .size(buttonSize)
+            .pointerHoverIcon(PointerIcon.Hand)
             .clickable(onClick = onClick)
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
     ) {
-        if (dense) {
-            Row(
-                modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = label,
-                    tint = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(15.dp)
-                )
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                    color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1
-                )
-            }
-        } else {
-            Column(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = label,
-                    tint = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                    color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1
-                )
-            }
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(if (dense) 17.dp else 19.dp)
+            )
         }
     }
 }
@@ -864,3 +896,70 @@ private fun FillColorMenuButton(
         }
     }
 }
+
+@Composable
+private fun PageSizeMenuButton(
+    current: PagePaperSize,
+    onSelect: (PagePaperSize) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        RibbonToggleButton(
+            icon = Icons.Default.Description,
+            label = "Paper Size (${current.label})",
+            active = expanded,
+            onClick = { expanded = true },
+            testTag = "ribbon_paper_size"
+        )
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            PagePaperSize.entries.forEach { size ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = if (size == current) "✓ ${size.label}" else size.label,
+                            fontWeight = if (size == current) FontWeight.Bold else FontWeight.Normal
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        onSelect(size)
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PageMarginsMenuButton(
+    current: PageMargins,
+    onSelect: (PageMargins) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        RibbonToggleButton(
+            icon = Icons.Default.BorderOuter,
+            label = "Margins (${current.label})",
+            active = current != PageMargins.NORMAL || expanded,
+            onClick = { expanded = true },
+            testTag = "ribbon_page_margins"
+        )
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            PageMargins.entries.forEach { margin ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = if (margin == current) "✓ ${margin.label}" else margin.label,
+                            fontWeight = if (margin == current) FontWeight.Bold else FontWeight.Normal
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        onSelect(margin)
+                    }
+                )
+            }
+        }
+    }
+}
+

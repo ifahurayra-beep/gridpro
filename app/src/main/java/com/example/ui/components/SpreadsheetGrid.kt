@@ -7,9 +7,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,16 +23,23 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CropLandscape
+import androidx.compose.material.icons.filled.CropPortrait
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,10 +49,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -79,7 +90,11 @@ import com.example.data.CellCoord
 import com.example.data.CellFillToken
 import com.example.data.CellNumberFormat
 import com.example.engine.CellValue
+import com.example.ui.PageLayoutMetrics
+import com.example.ui.PageOrientation
+import com.example.ui.SheetViewMode
 import com.example.ui.WorkspaceUiState
+import com.example.ui.computePageLayoutMetrics
 import com.example.ui.theme.CellFillAmber
 import com.example.ui.theme.CellFillAmberDark
 import com.example.ui.theme.CellFillCoral
@@ -119,6 +134,9 @@ fun SpreadsheetGrid(
     onInsertCol: () -> Unit,
     onDeleteCol: () -> Unit,
     onSetNumberFormat: (CellNumberFormat) -> Unit,
+    onSetPageOrientation: (PageOrientation) -> Unit,
+    onSetPageScalePercent: (Int) -> Unit,
+    onSetSheetViewMode: (SheetViewMode) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val sheetColors = LocalSpreadsheetColors.current
@@ -149,6 +167,16 @@ fun SpreadsheetGrid(
     var scrollableBodyWidthPx by remember { mutableIntStateOf(0) }
     val selectedRange = state.selectedRange
     var contextMenuCell by remember { mutableStateOf<CellCoord?>(null) }
+
+    val showPageBreaks = state.sheetViewMode != SheetViewMode.NORMAL
+    val pageMetrics = remember(
+        colCount,
+        state.columnWidths,
+        state.pageOrientation,
+        state.pagePaperSize,
+        state.pageMargins,
+        state.pageScalePercent
+    ) { computePageLayoutMetrics(state) }
 
     val latestState by rememberUpdatedState(state)
     val latestColWidths by rememberUpdatedState(colWidths)
@@ -250,10 +278,21 @@ fun SpreadsheetGrid(
             .background(sheetColors.sheetCanvas)
             .testTag("spreadsheet_grid")
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .pointerInput(frozenRows, frozenCols, rowCount, colCount, zoom) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            if (showPageBreaks) {
+                PageLayoutStatusBanner(
+                    state = state,
+                    metrics = pageMetrics,
+                    onSetPageOrientation = onSetPageOrientation,
+                    onSetPageScalePercent = onSetPageScalePercent,
+                    onExitPageView = { onSetSheetViewMode(SheetViewMode.NORMAL) }
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .pointerInput(frozenRows, frozenCols, rowCount, colCount, zoom) {
                     var mousePressOrigin: Offset? = null
                     var mousePressAnchor: CellCoord? = null
                     var isDraggingSelection = false
@@ -354,6 +393,7 @@ fun SpreadsheetGrid(
                         width = colWidths[c],
                         zoom = zoom,
                         isActive = c in selectedRange.start.col..selectedRange.end.col,
+                        showPageBreakRight = showPageBreaks && c in pageMetrics.pageBreakEndCols,
                         onSelectColumn = {
                             onSelectCell(CellCoord(c, 0), false)
                             onSelectCell(CellCoord(c, rowCount - 1), true)
@@ -378,6 +418,7 @@ fun SpreadsheetGrid(
                             width = colWidths[c],
                             zoom = zoom,
                             isActive = c in selectedRange.start.col..selectedRange.end.col,
+                            showPageBreakRight = showPageBreaks && c in pageMetrics.pageBreakEndCols,
                             onSelectColumn = {
                                 onSelectCell(CellCoord(c, 0), false)
                                 onSelectCell(CellCoord(c, rowCount - 1), true)
@@ -407,6 +448,8 @@ fun SpreadsheetGrid(
                             horizontalScrollState = horizontalScrollState,
                             state = state,
                             zoom = zoom,
+                            showPageBreaks = showPageBreaks,
+                            pageMetrics = pageMetrics,
                             onSelectCell = onSelectCell,
                             onStartEditing = onStartEditing,
                             onEditorTextChange = onEditorTextChange,
@@ -446,6 +489,8 @@ fun SpreadsheetGrid(
                         horizontalScrollState = horizontalScrollState,
                         state = state,
                         zoom = zoom,
+                        showPageBreaks = showPageBreaks,
+                        pageMetrics = pageMetrics,
                         onSelectCell = onSelectCell,
                         onStartEditing = onStartEditing,
                         onEditorTextChange = onEditorTextChange,
@@ -461,6 +506,7 @@ fun SpreadsheetGrid(
                     )
                 }
             }
+        }
         }
 
         // Desktop Right-Click Context Menu for PC Mouse workflow
@@ -527,6 +573,7 @@ private fun ColumnHeaderCell(
     width: Dp,
     zoom: Float,
     isActive: Boolean,
+    showPageBreakRight: Boolean,
     onSelectColumn: () -> Unit,
     onWiden: () -> Unit,
     onResize: (Int) -> Unit
@@ -540,6 +587,18 @@ private fun ColumnHeaderCell(
             .fillMaxHeight()
             .background(if (isActive) sheetColors.headerActiveBg else sheetColors.headerBg)
             .border(0.5.dp, sheetColors.gridLine)
+            .drawWithContent {
+                drawContent()
+                if (showPageBreakRight) {
+                    val strokePx = 2.dp.toPx()
+                    drawLine(
+                        color = Color(0xFF1A73E8),
+                        start = Offset(size.width - strokePx / 2f, 0f),
+                        end = Offset(size.width - strokePx / 2f, size.height),
+                        strokeWidth = strokePx
+                    )
+                }
+            }
             .pointerHoverIcon(PointerIcon.Hand)
             .combinedClickable(
                 onClick = onSelectColumn,
@@ -593,6 +652,8 @@ private fun GridDataRow(
     horizontalScrollState: ScrollState,
     state: WorkspaceUiState,
     zoom: Float,
+    showPageBreaks: Boolean,
+    pageMetrics: PageLayoutMetrics,
     onSelectCell: (CellCoord, Boolean) -> Unit,
     onStartEditing: () -> Unit,
     onEditorTextChange: (String) -> Unit,
@@ -604,6 +665,7 @@ private fun GridDataRow(
     val sheetColors = LocalSpreadsheetColors.current
     val selectedRange = state.selectedRange
     val isRowActive = rowIndex in selectedRange.start.row..selectedRange.end.row
+    val isPageRowEnd = showPageBreaks && ((rowIndex + 1) % pageMetrics.rowsPerPage == 0)
 
     Row(
         modifier = Modifier
@@ -617,6 +679,18 @@ private fun GridDataRow(
                 .fillMaxHeight()
                 .background(if (isRowActive) sheetColors.headerActiveBg else sheetColors.headerBg)
                 .border(0.5.dp, sheetColors.gridLine)
+                .drawWithContent {
+                    drawContent()
+                    if (isPageRowEnd) {
+                        val strokePx = 2.dp.toPx()
+                        drawLine(
+                            color = Color(0xFF1A73E8),
+                            start = Offset(0f, size.height - strokePx / 2f),
+                            end = Offset(size.width, size.height - strokePx / 2f),
+                            strokeWidth = strokePx
+                        )
+                    }
+                }
                 .pointerHoverIcon(PointerIcon.Hand)
                 .clickable {
                     onSelectCell(CellCoord(0, rowIndex), false)
@@ -641,6 +715,10 @@ private fun GridDataRow(
                 width = colWidths[c],
                 state = state,
                 zoom = zoom,
+                showPageBreaks = showPageBreaks,
+                pageMetrics = pageMetrics,
+                isPageColEnd = showPageBreaks && c in pageMetrics.pageBreakEndCols,
+                isPageRowEnd = isPageRowEnd,
                 onSelectCell = onSelectCell,
                 onStartEditing = onStartEditing,
                 onEditorTextChange = onEditorTextChange,
@@ -664,6 +742,10 @@ private fun GridDataRow(
                     width = colWidths[c],
                     state = state,
                     zoom = zoom,
+                    showPageBreaks = showPageBreaks,
+                    pageMetrics = pageMetrics,
+                    isPageColEnd = showPageBreaks && c in pageMetrics.pageBreakEndCols,
+                    isPageRowEnd = isPageRowEnd,
                     onSelectCell = onSelectCell,
                     onStartEditing = onStartEditing,
                     onEditorTextChange = onEditorTextChange,
@@ -684,6 +766,10 @@ private fun GridCell(
     width: Dp,
     state: WorkspaceUiState,
     zoom: Float,
+    showPageBreaks: Boolean,
+    pageMetrics: PageLayoutMetrics,
+    isPageColEnd: Boolean,
+    isPageRowEnd: Boolean,
     onSelectCell: (CellCoord, Boolean) -> Unit,
     onStartEditing: () -> Unit,
     onEditorTextChange: (String) -> Unit,
@@ -747,6 +833,34 @@ private fun GridCell(
                 width = if (isActive) 2.dp else 0.5.dp,
                 color = borderColor
             )
+            .drawWithContent {
+                drawContent()
+                if (showPageBreaks) {
+                    val lineColor = Color(0xFF1A73E8)
+                    val strokePx = 2.dp.toPx()
+                    val dashEffect = if (state.sheetViewMode == SheetViewMode.PAGE_LAYOUT) {
+                        PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                    } else null
+                    if (isPageColEnd) {
+                        drawLine(
+                            color = lineColor,
+                            start = Offset(size.width - strokePx / 2f, 0f),
+                            end = Offset(size.width - strokePx / 2f, size.height),
+                            strokeWidth = strokePx,
+                            pathEffect = dashEffect
+                        )
+                    }
+                    if (isPageRowEnd) {
+                        drawLine(
+                            color = lineColor,
+                            start = Offset(0f, size.height - strokePx / 2f),
+                            end = Offset(size.width, size.height - strokePx / 2f),
+                            strokeWidth = strokePx,
+                            pathEffect = dashEffect
+                        )
+                    }
+                }
+            }
             .pointerHoverIcon(if (isInlineEditing) PointerIcon.Text else PointerIcon.Crosshair)
             .pointerInput(coord) {
                 awaitPointerEventScope {
@@ -877,6 +991,28 @@ private fun GridCell(
             )
         }
 
+        // Page start corner badge when viewing Page Layout / Page Break Preview
+        if (showPageBreaks && coord.col in pageMetrics.pageStartCols && (coord.row % pageMetrics.rowsPerPage == 0)) {
+            val hIdx = pageMetrics.pageStartCols[coord.col] ?: 0
+            val vIdx = coord.row / pageMetrics.rowsPerPage
+            val pageNumber = vIdx * pageMetrics.pageStartCols.size.coerceAtLeast(1) + hIdx + 1
+            Surface(
+                color = Color(0xFF1A73E8).copy(alpha = 0.14f),
+                shape = RoundedCornerShape(3.dp),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 1.dp, end = 2.dp)
+            ) {
+                Text(
+                    text = "P$pageNumber",
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF1A73E8),
+                    modifier = Modifier.padding(horizontal = 3.dp, vertical = 0.dp)
+                )
+            }
+        }
+
         // Fill-handle corner square on active cell
         if (isActive && !isInlineEditing) {
             Box(
@@ -888,3 +1024,113 @@ private fun GridCell(
         }
     }
 }
+
+@Composable
+private fun PageLayoutStatusBanner(
+    state: WorkspaceUiState,
+    metrics: PageLayoutMetrics,
+    onSetPageOrientation: (PageOrientation) -> Unit,
+    onSetPageScalePercent: (Int) -> Unit,
+    onExitPageView: () -> Unit
+) {
+    val lastColLetter = CellCoord.colToLetters(metrics.lastColOfFirstPage)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color(0xFFE8F0FE))
+            .border(0.5.dp, Color(0xFF1A73E8).copy(alpha = 0.3f))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = state.sheetViewMode.label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = Color(0xFF1A73E8)
+        )
+        Text(
+            text = "${state.pageOrientation.label} • ${state.pagePaperSize.label} • 1 Page: A–$lastColLetter (${metrics.firstPageColCount} cols) × ${metrics.rowsPerPage} rows",
+            style = MaterialTheme.typography.labelSmall,
+            color = Color(0xFF1E293B),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Surface(
+            color = if (state.pageOrientation == PageOrientation.PORTRAIT) Color(0xFF1A73E8) else Color.White,
+            shape = RoundedCornerShape(4.dp),
+            modifier = Modifier
+                .size(24.dp)
+                .pointerHoverIcon(PointerIcon.Hand)
+                .clickable { onSetPageOrientation(PageOrientation.PORTRAIT) }
+                .testTag("banner_orientation_portrait")
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    Icons.Default.CropPortrait,
+                    contentDescription = "Portrait",
+                    tint = if (state.pageOrientation == PageOrientation.PORTRAIT) Color.White else Color(0xFF1A73E8),
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+        }
+        Surface(
+            color = if (state.pageOrientation == PageOrientation.LANDSCAPE) Color(0xFF1A73E8) else Color.White,
+            shape = RoundedCornerShape(4.dp),
+            modifier = Modifier
+                .size(24.dp)
+                .pointerHoverIcon(PointerIcon.Hand)
+                .clickable { onSetPageOrientation(PageOrientation.LANDSCAPE) }
+                .testTag("banner_orientation_landscape")
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    Icons.Default.CropLandscape,
+                    contentDescription = "Landscape",
+                    tint = if (state.pageOrientation == PageOrientation.LANDSCAPE) Color.White else Color(0xFF1A73E8),
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(22.dp)
+                    .clickable { onSetPageScalePercent(state.pageScalePercent - 10) },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.Remove, contentDescription = "Scale Down", tint = Color(0xFF1A73E8), modifier = Modifier.size(13.dp))
+            }
+            Text(
+                text = "${state.pageScalePercent}%",
+                fontFamily = JetBrainsMonoFontFamily,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color(0xFF1A73E8),
+                modifier = Modifier.clickable { onSetPageScalePercent(100) }
+            )
+            Box(
+                modifier = Modifier
+                    .size(22.dp)
+                    .clickable { onSetPageScalePercent(state.pageScalePercent + 10) },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.Add, contentDescription = "Scale Up", tint = Color(0xFF1A73E8), modifier = Modifier.size(13.dp))
+            }
+        }
+        Box(
+            modifier = Modifier
+                .size(22.dp)
+                .pointerHoverIcon(PointerIcon.Hand)
+                .clickable(onClick = onExitPageView),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Default.Close, contentDescription = "Exit Page View", tint = Color(0xFF475569), modifier = Modifier.size(14.dp))
+        }
+    }
+}
+

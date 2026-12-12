@@ -399,9 +399,10 @@ fun SpreadsheetWorkspaceScreen(
                     ctrl && event.key == Key.One -> { viewModel.setRibbonTab(RibbonTab.FILE); true }
                     ctrl && event.key == Key.Two -> { viewModel.setRibbonTab(RibbonTab.HOME); true }
                     ctrl && event.key == Key.Three -> { viewModel.setRibbonTab(RibbonTab.INSERT); true }
-                    ctrl && event.key == Key.Four -> { viewModel.setRibbonTab(RibbonTab.FORMULAS); true }
-                    ctrl && event.key == Key.Five -> { viewModel.setRibbonTab(RibbonTab.DATA); true }
-                    ctrl && event.key == Key.Six -> { viewModel.setRibbonTab(RibbonTab.VIEW); true }
+                    ctrl && event.key == Key.Four -> { viewModel.setRibbonTab(RibbonTab.PAGE_LAYOUT); true }
+                    ctrl && event.key == Key.Five -> { viewModel.setRibbonTab(RibbonTab.FORMULAS); true }
+                    ctrl && event.key == Key.Six -> { viewModel.setRibbonTab(RibbonTab.DATA); true }
+                    ctrl && event.key == Key.Seven -> { viewModel.setRibbonTab(RibbonTab.VIEW); true }
                     event.key == Key.F2 && !state.isEditingCell -> {
                         viewModel.startEditing(); true
                     }
@@ -532,7 +533,12 @@ fun SpreadsheetWorkspaceScreen(
                     onToggleShowFormulas = viewModel::toggleShowFormulas,
                     onToggleFreezeTopRow = viewModel::toggleFreezeTopRow,
                     onToggleFreezeFirstCol = viewModel::toggleFreezeFirstCol,
-                    onToggleTabletopSplit = viewModel::toggleTabletopSplit
+                    onToggleTabletopSplit = viewModel::toggleTabletopSplit,
+                    onSetPageOrientation = viewModel::setPageOrientation,
+                    onSetPagePaperSize = viewModel::setPagePaperSize,
+                    onSetPageMargins = viewModel::setPageMargins,
+                    onSetPageScalePercent = viewModel::setPageScalePercent,
+                    onSetSheetViewMode = viewModel::setSheetViewMode
                 )
 
                 FormulaBar(
@@ -587,6 +593,9 @@ fun SpreadsheetWorkspaceScreen(
                             onInsertCol = viewModel::insertColRight,
                             onDeleteCol = viewModel::deleteActiveCol,
                             onSetNumberFormat = viewModel::setNumberFormat,
+                            onSetPageOrientation = viewModel::setPageOrientation,
+                            onSetPageScalePercent = viewModel::setPageScalePercent,
+                            onSetSheetViewMode = viewModel::setSheetViewMode,
                             modifier = Modifier
                                 .weight(0.55f)
                                 .fillMaxWidth()
@@ -642,6 +651,9 @@ fun SpreadsheetWorkspaceScreen(
                             onInsertCol = viewModel::insertColRight,
                             onDeleteCol = viewModel::deleteActiveCol,
                             onSetNumberFormat = viewModel::setNumberFormat,
+                            onSetPageOrientation = viewModel::setPageOrientation,
+                            onSetPageScalePercent = viewModel::setPageScalePercent,
+                            onSetSheetViewMode = viewModel::setSheetViewMode,
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
@@ -692,6 +704,9 @@ fun SpreadsheetWorkspaceScreen(
                             onInsertCol = viewModel::insertColRight,
                             onDeleteCol = viewModel::deleteActiveCol,
                             onSetNumberFormat = viewModel::setNumberFormat,
+                            onSetPageOrientation = viewModel::setPageOrientation,
+                            onSetPageScalePercent = viewModel::setPageScalePercent,
+                            onSetSheetViewMode = viewModel::setSheetViewMode,
                             modifier = Modifier.fillMaxSize()
                         )
 
@@ -739,7 +754,8 @@ fun SpreadsheetWorkspaceScreen(
                     isCompact = isCompact,
                     isDenseDesktop = isShortLandscape,
                     onZoomChange = viewModel::setZoom,
-                    onToggleFoldSplit = viewModel::toggleTabletopSplit
+                    onToggleFoldSplit = viewModel::toggleTabletopSplit,
+                    onSetSheetViewMode = viewModel::setSheetViewMode
                 )
             }
         }
