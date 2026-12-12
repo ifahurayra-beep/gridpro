@@ -149,17 +149,19 @@ class WorkbookRepository(
             for ((sheetId, sheetName, payload) in seedSheets) {
                 val (rows, cols, dataPair) = payload
                 val (cellMap, chartList) = dataPair
+                val freezeRows = if (template == WorkbookTemplate.BLANK) 0L else 1L
+                val freezeCols = if (template == WorkbookTemplate.FINANCIAL_MODEL) 1L else 0L
                 val sheetRef = wbRef.collection("sheets").document(sheetId)
                 val sheetPayload = mapOf(
                     "userId" to uid,
                     "name" to sheetName.take(60),
                     "rowCount" to rows.coerceIn(10L, 500L),
                     "colCount" to cols.coerceIn(5L, 52L),
-                    "frozenRows" to 1L,
-                    "frozenCols" to 1L,
+                    "frozenRows" to freezeRows,
+                    "frozenCols" to freezeCols,
                     "cells" to cellMap.mapValues { (_, c) -> c.toFirestoreMap() },
                     "charts" to chartList.map { it.toFirestoreMap() },
-                    "columnWidths" to mapOf("A" to 156L, "B" to 124L, "C" to 124L),
+                    "columnWidths" to mapOf("A" to 140L, "B" to 116L, "C" to 116L),
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )

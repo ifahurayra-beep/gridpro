@@ -319,6 +319,8 @@ class LocalWorkbookStore(context: Context) : WorkbookStorage {
                 updatedAt = now
             )
 
+            val freezeRows = if (template == WorkbookTemplate.BLANK) 0L else 1L
+            val freezeCols = if (template == WorkbookTemplate.FINANCIAL_MODEL) 1L else 0L
             val sheetRecords = seedSheets.map { (sheetId, sheetName, payload) ->
                 val (rows, cols, dataPair) = payload
                 val (cellMap, chartList) = dataPair
@@ -328,11 +330,11 @@ class LocalWorkbookStore(context: Context) : WorkbookStorage {
                     name = sheetName.take(60),
                     rowCount = rows.coerceIn(10L, 500L),
                     colCount = cols.coerceIn(5L, 52L),
-                    frozenRows = 1L,
-                    frozenCols = 1L,
+                    frozenRows = freezeRows,
+                    frozenCols = freezeCols,
                     cells = cellMap.mapValues { (_, c) -> c.toFirestoreMap() },
                     charts = chartList.map { it.toFirestoreMap() },
-                    columnWidths = mapOf("A" to 156L, "B" to 124L, "C" to 124L),
+                    columnWidths = mapOf("A" to 140L, "B" to 116L, "C" to 116L),
                     createdAt = now,
                     updatedAt = now
                 )

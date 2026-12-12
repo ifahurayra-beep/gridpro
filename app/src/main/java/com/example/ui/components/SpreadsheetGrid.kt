@@ -42,20 +42,33 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -80,6 +93,9 @@ import com.example.ui.theme.CellFillSlateDark
 import com.example.ui.theme.ErrorRed
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalSpreadsheetColors
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 @Composable
@@ -88,7 +104,9 @@ fun SpreadsheetGrid(
     onSelectCell: (CellCoord, Boolean) -> Unit,
     onStartEditing: () -> Unit,
     onEditorTextChange: (String) -> Unit,
-    onCommitAndMoveDown: () -> Unit,
+    onCommitWithDelta: (rowDelta: Int, colDelta: Int) -> Unit,
+    onCancelEditing: () -> Unit,
+    onRequestGridFocus: () -> Unit,
     onSelectAll: () -> Unit,
     onWidenColumn: (Int) -> Unit,
     onResizeColumn: (Int, Int) -> Unit,
@@ -104,6 +122,7 @@ fun SpreadsheetGrid(
     modifier: Modifier = Modifier
 ) {
     val sheetColors = LocalSpreadsheetColors.current
+    val density = LocalDensity.current
     val horizontalScrollState = rememberScrollState()
     val verticalListState = rememberLazyListState()
 
@@ -127,8 +146,103 @@ fun SpreadsheetGrid(
         baseWidths.map { (it * zoom).dp }
     }
 
+    var scrollableBodyWidthPx by remember { mutableIntStateOf(0) }
     val selectedRange = state.selectedRange
     var contextMenuCell by remember { mutableStateOf<CellCoord?>(null) }
+
+    val latestState by rememberUpdatedState(state)
+    val latestColWidths by rememberUpdatedState(colWidths)
+
+    // Keep active cell scrolled into view when navigating via keyboard, Find, or Name Box
+    LaunchedEffect(state.activeCell, frozenRows, frozenCols, rowCount, colCount, zoom) {
+        val activeRow = state.activeCell.row
+        if (activeRow >= frozenRows) {
+            val itemIdx = (activeRow - frozenRows).coerceIn(0, (rowCount - frozenRows - 1).coerceAtLeast(0))
+            val layoutInfo = verticalListState.layoutInfo
+            val visibleItem = layoutInfo.visibleItemsInfo.firstOrNull { it.index == itemIdx }
+            val isFullyVisible = visibleItem != null &&
+                visibleItem.offset >= layoutInfo.viewportStartOffset &&
+                (visibleItem.offset + visibleItem.size) <= layoutInfo.viewportEndOffset
+            if (!isFullyVisible && layoutInfo.visibleItemsInfo.isNotEmpty()) {
+                verticalListState.scrollToItem(itemIdx)
+            }
+        }
+
+        val activeCol = state.activeCell.col
+        if (activeCol >= frozenCols && scrollableBodyWidthPx > 0) {
+            var startPx = 0f
+            for (c in frozenCols until activeCol) {
+                startPx += with(density) { colWidths.getOrElse(c) { 110.dp }.toPx() }
+            }
+            val colWidthPx = with(density) { colWidths.getOrElse(activeCol) { 110.dp }.toPx() }
+            val endPx = startPx + colWidthPx
+            val currentScroll = horizontalScrollState.value.toFloat()
+            if (startPx < currentScroll) {
+                horizontalScrollState.scrollTo(startPx.roundToInt().coerceAtLeast(0))
+            } else if (endPx > currentScroll + scrollableBodyWidthPx) {
+                horizontalScrollState.scrollTo(
+                    (endPx - scrollableBodyWidthPx).roundToInt().coerceAtLeast(0)
+                )
+            }
+        }
+    }
+
+    fun pointToCoord(pos: Offset): CellCoord? {
+        val rowHeaderPx = with(density) { rowHeaderWidth.toPx() }
+        val colHeaderPx = with(density) { colHeaderHeight.toPx() }
+        val rowHeightPx = with(density) { rowHeight.toPx() }.coerceAtLeast(1f)
+        if (pos.x < rowHeaderPx || pos.y < colHeaderPx) return null
+
+        val widths = latestColWidths
+        val gridX = pos.x - rowHeaderPx
+        var frozenWidthAccum = 0f
+        var resolvedCol = -1
+        for (c in 0 until frozenCols) {
+            val wPx = with(density) { widths.getOrElse(c) { 110.dp }.toPx() }
+            if (gridX < frozenWidthAccum + wPx) {
+                resolvedCol = c
+                break
+            }
+            frozenWidthAccum += wPx
+        }
+        if (resolvedCol == -1) {
+            val scrollX = (gridX - frozenWidthAccum) + horizontalScrollState.value.toFloat()
+            var scrollAccum = 0f
+            resolvedCol = (colCount - 1).coerceAtLeast(0)
+            for (c in frozenCols until colCount) {
+                val wPx = with(density) { widths.getOrElse(c) { 110.dp }.toPx() }
+                if (scrollX < scrollAccum + wPx) {
+                    resolvedCol = c
+                    break
+                }
+                scrollAccum += wPx
+            }
+        }
+
+        val gridY = pos.y - colHeaderPx
+        val frozenHeightPx = frozenRows * rowHeightPx
+        val resolvedRow = if (gridY < frozenHeightPx) {
+            (gridY / rowHeightPx).toInt().coerceIn(0, (frozenRows - 1).coerceAtLeast(0))
+        } else {
+            val bodyY = gridY - frozenHeightPx
+            val visible = verticalListState.layoutInfo.visibleItemsInfo
+            val hit = visible.firstOrNull { item ->
+                bodyY >= item.offset && bodyY < (item.offset + item.size)
+            }
+            if (hit != null) {
+                (hit.index + frozenRows).coerceIn(0, (rowCount - 1).coerceAtLeast(0))
+            } else {
+                val approxIdx = verticalListState.firstVisibleItemIndex +
+                    ((bodyY + verticalListState.firstVisibleItemScrollOffset) / rowHeightPx).toInt()
+                (approxIdx + frozenRows).coerceIn(0, (rowCount - 1).coerceAtLeast(0))
+            }
+        }
+
+        return CellCoord(
+            col = resolvedCol.coerceIn(0, (colCount - 1).coerceAtLeast(0)),
+            row = resolvedRow.coerceIn(0, (rowCount - 1).coerceAtLeast(0))
+        )
+    }
 
     Box(
         modifier = modifier
@@ -136,7 +250,76 @@ fun SpreadsheetGrid(
             .background(sheetColors.sheetCanvas)
             .testTag("spreadsheet_grid")
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(frozenRows, frozenCols, rowCount, colCount, zoom) {
+                    var mousePressOrigin: Offset? = null
+                    var mousePressAnchor: CellCoord? = null
+                    var isDraggingSelection = false
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = event.changes.firstOrNull() ?: continue
+                            if (change.type != PointerType.Mouse) continue
+
+                            when (event.type) {
+                                PointerEventType.Press -> {
+                                    if (event.buttons.isPrimaryPressed &&
+                                        !event.buttons.isSecondaryPressed &&
+                                        !latestState.isEditingCell
+                                    ) {
+                                        val coord = pointToCoord(change.position)
+                                        if (coord != null) {
+                                            mousePressOrigin = change.position
+                                            mousePressAnchor = coord
+                                            isDraggingSelection = false
+                                        }
+                                    }
+                                }
+                                PointerEventType.Move -> {
+                                    val origin = mousePressOrigin
+                                    val anchor = mousePressAnchor
+                                    if (origin != null && anchor != null && event.buttons.isPrimaryPressed) {
+                                        val dist = hypot(
+                                            change.position.x - origin.x,
+                                            change.position.y - origin.y
+                                        )
+                                        if (!isDraggingSelection && dist > 6f) {
+                                            isDraggingSelection = true
+                                            if (!event.keyboardModifiers.isShiftPressed) {
+                                                onSelectCell(anchor, false)
+                                            } else {
+                                                onSelectCell(anchor, true)
+                                            }
+                                        }
+                                        if (isDraggingSelection) {
+                                            event.changes.forEach { it.consume() }
+                                            pointToCoord(change.position)?.let { target ->
+                                                onSelectCell(target, true)
+                                            }
+                                        }
+                                    } else {
+                                        mousePressOrigin = null
+                                        mousePressAnchor = null
+                                        isDraggingSelection = false
+                                    }
+                                }
+                                PointerEventType.Release -> {
+                                    if (isDraggingSelection) {
+                                        event.changes.forEach { it.consume() }
+                                        onRequestGridFocus()
+                                    }
+                                    mousePressOrigin = null
+                                    mousePressAnchor = null
+                                    isDraggingSelection = false
+                                }
+                                else -> Unit
+                            }
+                        }
+                    }
+                }
+        ) {
             // 1. Sticky Column Headers (Corner + Frozen Cols + Scrollable Cols with mouse drag resizer)
             Row(
                 modifier = Modifier
@@ -185,6 +368,7 @@ fun SpreadsheetGrid(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
+                        .onSizeChanged { scrollableBodyWidthPx = it.width }
                         .horizontalScroll(horizontalScrollState)
                 ) {
                     for (c in frozenCols until colCount) {
@@ -226,7 +410,9 @@ fun SpreadsheetGrid(
                             onSelectCell = onSelectCell,
                             onStartEditing = onStartEditing,
                             onEditorTextChange = onEditorTextChange,
-                            onCommitAndMoveDown = onCommitAndMoveDown,
+                            onCommitWithDelta = onCommitWithDelta,
+                            onCancelEditing = onCancelEditing,
+                            onRequestGridFocus = onRequestGridFocus,
                             onRightClickCell = { coord ->
                                 if (!state.selectedRange.contains(coord)) {
                                     onSelectCell(coord, false)
@@ -263,7 +449,9 @@ fun SpreadsheetGrid(
                         onSelectCell = onSelectCell,
                         onStartEditing = onStartEditing,
                         onEditorTextChange = onEditorTextChange,
-                        onCommitAndMoveDown = onCommitAndMoveDown,
+                        onCommitWithDelta = onCommitWithDelta,
+                        onCancelEditing = onCancelEditing,
+                        onRequestGridFocus = onRequestGridFocus,
                         onRightClickCell = { coord ->
                             if (!state.selectedRange.contains(coord)) {
                                 onSelectCell(coord, false)
@@ -367,22 +555,26 @@ private fun ColumnHeaderCell(
         )
 
         // Mouse-draggable column width resize grip on right edge
+        val latestBaseWidth by rememberUpdatedState(baseWidthDp)
         Box(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .width(8.dp)
                 .fillMaxHeight()
                 .pointerHoverIcon(PointerIcon.Crosshair)
-                .pointerInput(colIndex, baseWidthDp, zoom) {
+                .pointerInput(colIndex, zoom) {
+                    var startWidth = latestBaseWidth
                     var accumPx = 0f
                     detectHorizontalDragGestures(
-                        onDragStart = { accumPx = 0f },
-                        onHorizontalDrag = { _, dragAmount ->
+                        onDragStart = {
+                            startWidth = latestBaseWidth
+                            accumPx = 0f
+                        },
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
                             accumPx += dragAmount
                             val deltaDp = with(density) { (accumPx / zoom).toDp().value }.roundToInt()
-                            if (deltaDp != 0) {
-                                onResize((baseWidthDp + deltaDp).coerceIn(56, 360))
-                            }
+                            onResize((startWidth + deltaDp).coerceIn(56, 360))
                         }
                     )
                 }
@@ -404,7 +596,9 @@ private fun GridDataRow(
     onSelectCell: (CellCoord, Boolean) -> Unit,
     onStartEditing: () -> Unit,
     onEditorTextChange: (String) -> Unit,
-    onCommitAndMoveDown: () -> Unit,
+    onCommitWithDelta: (Int, Int) -> Unit,
+    onCancelEditing: () -> Unit,
+    onRequestGridFocus: () -> Unit,
     onRightClickCell: (CellCoord) -> Unit
 ) {
     val sheetColors = LocalSpreadsheetColors.current
@@ -427,6 +621,7 @@ private fun GridDataRow(
                 .clickable {
                     onSelectCell(CellCoord(0, rowIndex), false)
                     onSelectCell(CellCoord(colCount - 1, rowIndex), true)
+                    onRequestGridFocus()
                 },
             contentAlignment = Alignment.Center
         ) {
@@ -449,7 +644,9 @@ private fun GridDataRow(
                 onSelectCell = onSelectCell,
                 onStartEditing = onStartEditing,
                 onEditorTextChange = onEditorTextChange,
-                onCommitAndMoveDown = onCommitAndMoveDown,
+                onCommitWithDelta = onCommitWithDelta,
+                onCancelEditing = onCancelEditing,
+                onRequestGridFocus = onRequestGridFocus,
                 onRightClickCell = onRightClickCell
             )
         }
@@ -470,7 +667,9 @@ private fun GridDataRow(
                     onSelectCell = onSelectCell,
                     onStartEditing = onStartEditing,
                     onEditorTextChange = onEditorTextChange,
-                    onCommitAndMoveDown = onCommitAndMoveDown,
+                    onCommitWithDelta = onCommitWithDelta,
+                    onCancelEditing = onCancelEditing,
+                    onRequestGridFocus = onRequestGridFocus,
                     onRightClickCell = onRightClickCell
                 )
             }
@@ -488,7 +687,9 @@ private fun GridCell(
     onSelectCell: (CellCoord, Boolean) -> Unit,
     onStartEditing: () -> Unit,
     onEditorTextChange: (String) -> Unit,
-    onCommitAndMoveDown: () -> Unit,
+    onCommitWithDelta: (Int, Int) -> Unit,
+    onCancelEditing: () -> Unit,
+    onRequestGridFocus: () -> Unit,
     onRightClickCell: (CellCoord) -> Unit
 ) {
     val sheetColors = LocalSpreadsheetColors.current
@@ -570,11 +771,8 @@ private fun GridCell(
             }
             .combinedClickable(
                 onClick = {
-                    if (isActive) {
-                        onStartEditing()
-                    } else {
-                        onSelectCell(coord, false)
-                    }
+                    onSelectCell(coord, false)
+                    onRequestGridFocus()
                 },
                 onDoubleClick = {
                     onSelectCell(coord, false)
@@ -594,12 +792,31 @@ private fun GridCell(
     ) {
         if (isInlineEditing) {
             val focusRequester = remember { FocusRequester() }
-            LaunchedEffect(key) {
+            var textFieldValue by remember(key, isInlineEditing) {
+                mutableStateOf(
+                    TextFieldValue(
+                        text = state.editorText,
+                        selection = TextRange(state.editorText.length)
+                    )
+                )
+            }
+            LaunchedEffect(state.editorText, isInlineEditing) {
+                if (isInlineEditing && textFieldValue.text != state.editorText) {
+                    textFieldValue = TextFieldValue(
+                        text = state.editorText,
+                        selection = TextRange(state.editorText.length)
+                    )
+                }
+            }
+            LaunchedEffect(key, isInlineEditing) {
                 focusRequester.requestFocus()
             }
             BasicTextField(
-                value = state.editorText,
-                onValueChange = onEditorTextChange,
+                value = textFieldValue,
+                onValueChange = { next ->
+                    textFieldValue = next
+                    onEditorTextChange(next.text)
+                },
                 singleLine = true,
                 textStyle = TextStyle(
                     fontFamily = JetBrainsMonoFontFamily,
@@ -608,10 +825,37 @@ private fun GridCell(
                 ),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { onCommitAndMoveDown() }),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        onCommitWithDelta(1, 0)
+                        onRequestGridFocus()
+                    }
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(focusRequester)
+                    .onPreviewKeyEvent { keyEvent ->
+                        if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                        val shift = keyEvent.isShiftPressed
+                        when (keyEvent.key) {
+                            Key.Enter, Key.NumPadEnter -> {
+                                onCommitWithDelta(if (shift) -1 else 1, 0)
+                                onRequestGridFocus()
+                                true
+                            }
+                            Key.Tab -> {
+                                onCommitWithDelta(0, if (shift) -1 else 1)
+                                onRequestGridFocus()
+                                true
+                            }
+                            Key.Escape -> {
+                                onCancelEditing()
+                                onRequestGridFocus()
+                                true
+                            }
+                            else -> false
+                        }
+                    }
                     .testTag("inline_cell_editor")
             )
         } else {

@@ -129,7 +129,6 @@ class SpreadsheetViewModel(
     private var seededStarter = false
     private var autoSaveJob: Job? = null
     private var sheetsObserverJob: Job? = null
-    private var lastLoadedSheetSignature: String? = null
 
     private val undoStack = ArrayDeque<SheetSnapshot>()
     private val redoStack = ArrayDeque<SheetSnapshot>()
@@ -164,13 +163,13 @@ class SpreadsheetViewModel(
                     if (list.isEmpty() && !seededStarter) {
                         seededStarter = true
                         val created = repository.createWorkbook(
-                            title = "Q4 Executive Financial Model",
-                            template = WorkbookTemplate.FINANCIAL_MODEL
+                            title = "Book1",
+                            template = WorkbookTemplate.BLANK
                         )
                         created.onSuccess { id ->
                             _selectedWorkbookId.value = id
                         }.onFailure { err ->
-                            _messages.tryEmit(err.localizedMessage ?: "Failed to initialize starter workbook")
+                            _messages.tryEmit(err.localizedMessage ?: "Failed to initialize workbook")
                         }
                     } else if (list.isNotEmpty()) {
                         val currentId = _selectedWorkbookId.value
@@ -188,7 +187,6 @@ class SpreadsheetViewModel(
             _selectedWorkbookId.collectLatest { wbId ->
                 sheetsObserverJob?.cancel()
                 if (wbId.isNullOrBlank()) return@collectLatest
-                lastLoadedSheetSignature = null
                 sheetsObserverJob = launch {
                     repository.observeSheets(currentUserId, wbId)
                         .catch { error ->
@@ -208,15 +206,11 @@ class SpreadsheetViewModel(
                             val activeSheet = ordered.firstOrNull { it.id == targetSheetId }
 
                             if (activeSheet != null) {
-                                val sig = "${wbId}_${activeSheet.id}_${activeSheet.updatedAt?.seconds}_${activeSheet.cells.size}"
                                 val switchedSheet = _workspace.value.activeSheetId != activeSheet.id ||
                                     _workspace.value.activeWorkbook?.id != wbId
-                                if (switchedSheet || (_workspace.value.syncStatus == SyncStatus.READY && lastLoadedSheetSignature != sig)) {
-                                    lastLoadedSheetSignature = sig
-                                    if (switchedSheet) {
-                                        undoStack.clear()
-                                        redoStack.clear()
-                                    }
+                                if (switchedSheet) {
+                                    undoStack.clear()
+                                    redoStack.clear()
                                     loadSheetIntoWorkspace(wb, ordered, activeSheet)
                                 } else {
                                     _workspace.update {

@@ -74,6 +74,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.data.CellCoord
 import com.example.data.LocalWorkbookStore
 import com.example.data.UiState
 import com.example.data.WorkbookRepository
@@ -299,6 +300,11 @@ fun SpreadsheetWorkspaceScreen(
     LaunchedEffect(Unit) {
         rootFocusRequester.requestFocus()
     }
+    LaunchedEffect(state.isEditingCell) {
+        if (!state.isEditingCell) {
+            rootFocusRequester.requestFocus()
+        }
+    }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -308,11 +314,26 @@ fun SpreadsheetWorkspaceScreen(
             .focusRequester(rootFocusRequester)
             .focusTarget()
             .onPreviewKeyEvent { event ->
-                if (event.type != KeyEventType.KeyDown || event.nativeKeyEvent.repeatCount > 0) {
+                if (event.type != KeyEventType.KeyDown) {
                     return@onPreviewKeyEvent false
                 }
+                val isRepeat = event.nativeKeyEvent.repeatCount > 0
+                val isNavKey = event.key == Key.DirectionUp ||
+                    event.key == Key.DirectionDown ||
+                    event.key == Key.DirectionLeft ||
+                    event.key == Key.DirectionRight ||
+                    event.key == Key.PageUp ||
+                    event.key == Key.PageDown ||
+                    event.key == Key.Tab ||
+                    event.key == Key.Enter ||
+                    event.key == Key.NumPadEnter
+                if (isRepeat && !isNavKey) {
+                    return@onPreviewKeyEvent false
+                }
+
                 val ctrl = event.isCtrlPressed
                 val shift = event.isShiftPressed
+                val alt = event.isAltPressed
 
                 when {
                     ctrl && event.key == Key.S -> {
@@ -363,6 +384,9 @@ fun SpreadsheetWorkspaceScreen(
                     ctrl && event.key == Key.Grave -> {
                         viewModel.toggleShowFormulas(); true
                     }
+                    alt && event.key == Key.Equals -> {
+                        viewModel.applyAutoSum(); true
+                    }
                     ctrl && event.key == Key.One -> { viewModel.setRibbonTab(RibbonTab.FILE); true }
                     ctrl && event.key == Key.Two -> { viewModel.setRibbonTab(RibbonTab.HOME); true }
                     ctrl && event.key == Key.Three -> { viewModel.setRibbonTab(RibbonTab.INSERT); true }
@@ -393,16 +417,29 @@ fun SpreadsheetWorkspaceScreen(
                     !state.isEditingCell && event.key == Key.DirectionRight -> {
                         viewModel.moveSelection(1, 0, extend = shift); true
                     }
+                    !state.isEditingCell && event.key == Key.PageUp -> {
+                        viewModel.moveSelection(0, -15, extend = shift); true
+                    }
+                    !state.isEditingCell && event.key == Key.PageDown -> {
+                        viewModel.moveSelection(0, 15, extend = shift); true
+                    }
+                    !state.isEditingCell && event.key == Key.MoveHome -> {
+                        viewModel.selectCell(
+                            CellCoord(col = 0, row = if (ctrl) 0 else state.activeCell.row),
+                            extendSelection = shift
+                        )
+                        true
+                    }
                     !state.isEditingCell && event.key == Key.Tab -> {
                         viewModel.moveSelection(if (shift) -1 else 1, 0, extend = false); true
                     }
-                    !state.isEditingCell && event.key == Key.Enter -> {
-                        viewModel.moveSelection(0, 1, extend = false); true
+                    !state.isEditingCell && (event.key == Key.Enter || event.key == Key.NumPadEnter) -> {
+                        viewModel.moveSelection(0, if (shift) -1 else 1, extend = false); true
                     }
                     !state.isEditingCell && (event.key == Key.Delete || event.key == Key.Backspace) -> {
                         viewModel.deleteSelectedCells(); true
                     }
-                    !state.isEditingCell && !ctrl && !event.isAltPressed -> {
+                    !state.isEditingCell && !ctrl && !alt -> {
                         val cp = event.nativeKeyEvent.unicodeChar
                         if (cp >= 32 && cp != 127) {
                             viewModel.startEditing(cp.toChar().toString())
@@ -497,7 +534,8 @@ fun SpreadsheetWorkspaceScreen(
                     onStartEditing = { viewModel.startEditing() },
                     onEditorTextChange = viewModel::updateEditorText,
                     onCommit = { viewModel.commitEditor(moveRowDelta = 1) },
-                    onCancel = viewModel::cancelEditing
+                    onCancel = viewModel::cancelEditing,
+                    onRequestGridFocus = { rootFocusRequester.requestFocus() }
                 )
 
                 // Adaptive Main Workspace:
@@ -525,7 +563,9 @@ fun SpreadsheetWorkspaceScreen(
                             onSelectCell = viewModel::selectCell,
                             onStartEditing = { viewModel.startEditing() },
                             onEditorTextChange = viewModel::updateEditorText,
-                            onCommitAndMoveDown = { viewModel.commitEditor(moveRowDelta = 1) },
+                            onCommitWithDelta = { dr, dc -> viewModel.commitEditor(moveRowDelta = dr, moveColDelta = dc) },
+                            onCancelEditing = viewModel::cancelEditing,
+                            onRequestGridFocus = { rootFocusRequester.requestFocus() },
                             onSelectAll = viewModel::selectAll,
                             onWidenColumn = { col -> viewModel.adjustColumnWidth(col, 32) },
                             onResizeColumn = viewModel::setColumnWidth,
@@ -578,7 +618,9 @@ fun SpreadsheetWorkspaceScreen(
                             onSelectCell = viewModel::selectCell,
                             onStartEditing = { viewModel.startEditing() },
                             onEditorTextChange = viewModel::updateEditorText,
-                            onCommitAndMoveDown = { viewModel.commitEditor(moveRowDelta = 1) },
+                            onCommitWithDelta = { dr, dc -> viewModel.commitEditor(moveRowDelta = dr, moveColDelta = dc) },
+                            onCancelEditing = viewModel::cancelEditing,
+                            onRequestGridFocus = { rootFocusRequester.requestFocus() },
                             onSelectAll = viewModel::selectAll,
                             onWidenColumn = { col -> viewModel.adjustColumnWidth(col, 32) },
                             onResizeColumn = viewModel::setColumnWidth,
@@ -626,7 +668,9 @@ fun SpreadsheetWorkspaceScreen(
                             onSelectCell = viewModel::selectCell,
                             onStartEditing = { viewModel.startEditing() },
                             onEditorTextChange = viewModel::updateEditorText,
-                            onCommitAndMoveDown = { viewModel.commitEditor(moveRowDelta = 1) },
+                            onCommitWithDelta = { dr, dc -> viewModel.commitEditor(moveRowDelta = dr, moveColDelta = dc) },
+                            onCancelEditing = viewModel::cancelEditing,
+                            onRequestGridFocus = { rootFocusRequester.requestFocus() },
                             onSelectAll = viewModel::selectAll,
                             onWidenColumn = { col -> viewModel.adjustColumnWidth(col, 32) },
                             onResizeColumn = viewModel::setColumnWidth,

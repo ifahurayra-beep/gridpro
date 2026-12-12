@@ -31,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,10 +40,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.WorkspaceUiState
@@ -59,7 +67,8 @@ fun FormulaBar(
     onStartEditing: () -> Unit,
     onEditorTextChange: (String) -> Unit,
     onCommit: () -> Unit,
-    onCancel: () -> Unit
+    onCancel: () -> Unit,
+    onRequestGridFocus: () -> Unit = {}
 ) {
     val sheetColors = LocalSpreadsheetColors.current
     var showJumpDialog by remember { mutableStateOf(false) }
@@ -104,7 +113,10 @@ fun FormulaBar(
         // Cancel & Commit buttons when editing
         if (state.isEditingCell) {
             IconButton(
-                onClick = onCancel,
+                onClick = {
+                    onCancel()
+                    onRequestGridFocus()
+                },
                 modifier = Modifier
                     .size(32.dp)
                     .testTag("formula_cancel_button")
@@ -117,7 +129,10 @@ fun FormulaBar(
                 )
             }
             IconButton(
-                onClick = onCommit,
+                onClick = {
+                    onCommit()
+                    onRequestGridFocus()
+                },
                 modifier = Modifier
                     .size(32.dp)
                     .testTag("formula_commit_button")
@@ -175,11 +190,28 @@ fun FormulaBar(
                     maxLines = 1
                 )
             }
+            var barFieldValue by remember {
+                mutableStateOf(
+                    TextFieldValue(
+                        text = state.editorText,
+                        selection = TextRange(state.editorText.length)
+                    )
+                )
+            }
+            LaunchedEffect(state.editorText) {
+                if (barFieldValue.text != state.editorText) {
+                    barFieldValue = TextFieldValue(
+                        text = state.editorText,
+                        selection = TextRange(state.editorText.length)
+                    )
+                }
+            }
             BasicTextField(
-                value = state.editorText,
-                onValueChange = {
+                value = barFieldValue,
+                onValueChange = { next ->
+                    barFieldValue = next
                     if (!state.isEditingCell) onStartEditing()
-                    onEditorTextChange(it)
+                    onEditorTextChange(next.text)
                 },
                 singleLine = true,
                 textStyle = TextStyle(
@@ -189,9 +221,30 @@ fun FormulaBar(
                 ),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { onCommit() }),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        onCommit()
+                        onRequestGridFocus()
+                    }
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .onPreviewKeyEvent { keyEvent ->
+                        if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                        when (keyEvent.key) {
+                            Key.Enter, Key.NumPadEnter -> {
+                                onCommit()
+                                onRequestGridFocus()
+                                true
+                            }
+                            Key.Escape -> {
+                                onCancel()
+                                onRequestGridFocus()
+                                true
+                            }
+                            else -> false
+                        }
+                    }
                     .onFocusChanged { focusState ->
                         if (focusState.isFocused && !state.isEditingCell) {
                             onStartEditing()
