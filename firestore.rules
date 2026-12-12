@@ -1,0 +1,63 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    match /users/{userId}/workbooks/{workbookId} {
+      function isValidWorkbook(d) {
+        return d.userId == userId
+          && d.title is string && d.title.size() <= 120
+          && d.activeSheetId is string && d.activeSheetId.size() <= 64
+          && d.sheetOrder is list && d.sheetOrder.size() <= 20
+          && d.starred is bool
+          && d.createdAt is timestamp && d.createdAt <= request.time
+          && d.updatedAt is timestamp && d.updatedAt <= request.time;
+      }
+
+      allow get, list, delete: if request.auth != null && request.auth.uid == userId;
+
+      allow create: if request.auth != null && request.auth.uid == userId
+        && workbookId.size() <= 128
+        && request.resource.data.keys().hasAll(['userId', 'title', 'activeSheetId', 'sheetOrder', 'starred', 'createdAt', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['userId', 'title', 'activeSheetId', 'sheetOrder', 'description', 'starred', 'createdAt', 'updatedAt'])
+        && isValidWorkbook(request.resource.data);
+
+      allow update: if request.auth != null && request.auth.uid == userId
+        && isValidWorkbook(request.resource.data)
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'activeSheetId', 'sheetOrder', 'description', 'starred', 'updatedAt']);
+    }
+
+    match /users/{userId}/workbooks/{workbookId}/sheets/{sheetId} {
+      function isValidSheet(d) {
+        return d.userId == userId
+          && d.name is string && d.name.size() <= 60
+          && d.rowCount is int && d.rowCount <= 500
+          && d.colCount is int && d.colCount <= 52
+          && d.frozenRows is int
+          && d.frozenCols is int
+          && d.cells is map && d.cells.size() <= 5000
+          && d.createdAt is timestamp && d.createdAt <= request.time
+          && d.updatedAt is timestamp && d.updatedAt <= request.time;
+      }
+
+      allow get, list, delete: if request.auth != null && request.auth.uid == userId;
+
+      allow create: if request.auth != null && request.auth.uid == userId
+        && sheetId.size() <= 128
+        && existsAfter(/databases/$(database)/documents/users/$(userId)/workbooks/$(workbookId))
+        && request.resource.data.keys().hasAll(['userId', 'name', 'rowCount', 'colCount', 'frozenRows', 'frozenCols', 'cells', 'createdAt', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['userId', 'name', 'rowCount', 'colCount', 'frozenRows', 'frozenCols', 'cells', 'charts', 'columnWidths', 'createdAt', 'updatedAt'])
+        && isValidSheet(request.resource.data);
+
+      allow update: if request.auth != null && request.auth.uid == userId
+        && isValidSheet(request.resource.data)
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'rowCount', 'colCount', 'frozenRows', 'frozenCols', 'cells', 'charts', 'columnWidths', 'updatedAt']);
+    }
+  }
+}

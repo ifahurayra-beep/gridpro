@@ -1,0 +1,6 @@
+{
+  "name": "GridPro",
+  "description": "Desktop-class spreadsheet workspace with formulas, pivot & statistical analysis, interactive charts, multi-window support, and keyboard shortcuts optimized for tablets and foldables.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

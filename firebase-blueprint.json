@@ -1,0 +1,132 @@
+{
+  "entities": {
+    "Workbook": {
+      "title": "Workbook",
+      "description": "A user-owned spreadsheet workbook containing metadata and ordered sheet references.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID matching request.auth.uid."
+        },
+        "title": {
+          "type": "string",
+          "description": "Workbook display title (1-120 chars)."
+        },
+        "activeSheetId": {
+          "type": "string",
+          "description": "Currently active sheet document ID."
+        },
+        "sheetOrder": {
+          "type": "array",
+          "description": "Ordered list of sheet IDs in the workbook (max 20)."
+        },
+        "description": {
+          "type": "string",
+          "description": "Optional workbook summary or notes (max 300 chars)."
+        },
+        "starred": {
+          "type": "boolean",
+          "description": "Whether the workbook is pinned/starred by the owner."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "activeSheetId",
+        "sheetOrder",
+        "starred",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Sheet": {
+      "title": "Sheet",
+      "description": "A worksheet tab inside a workbook storing cell contents, formatting, column widths, and chart definitions.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Denormalized owner UID matching parent workbook owner."
+        },
+        "name": {
+          "type": "string",
+          "description": "Sheet tab display name (1-60 chars)."
+        },
+        "rowCount": {
+          "type": "integer",
+          "description": "Number of rows in the sheet grid (10-500)."
+        },
+        "colCount": {
+          "type": "integer",
+          "description": "Number of columns in the sheet grid (5-52)."
+        },
+        "frozenRows": {
+          "type": "integer",
+          "description": "Number of frozen header rows (0-10)."
+        },
+        "frozenCols": {
+          "type": "integer",
+          "description": "Number of frozen left columns (0-5)."
+        },
+        "cells": {
+          "type": "object",
+          "description": "Map of cell coordinate (e.g. A1) to cell payload map (raw, bold, italic, align, format, bg)."
+        },
+        "charts": {
+          "type": "array",
+          "description": "List of saved chart definitions bound to cell ranges (max 12)."
+        },
+        "columnWidths": {
+          "type": "object",
+          "description": "Optional map of column letter to width in dp."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "name",
+        "rowCount",
+        "colCount",
+        "frozenRows",
+        "frozenCols",
+        "cells",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/workbooks/{workbookId}": {
+      "schema": {
+        "$ref": "#/entities/Workbook"
+      },
+      "description": "User-owned spreadsheet workbooks."
+    },
+    "/users/{userId}/workbooks/{workbookId}/sheets/{sheetId}": {
+      "schema": {
+        "$ref": "#/entities/Sheet"
+      },
+      "description": "Worksheet tabs belonging to a workbook."
+    }
+  }
+}
