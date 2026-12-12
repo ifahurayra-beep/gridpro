@@ -1033,12 +1033,17 @@ private fun PageLayoutStatusBanner(
     onSetPageScalePercent: (Int) -> Unit,
     onExitPageView: () -> Unit
 ) {
+    val sheetColors = LocalSpreadsheetColors.current
+    val bannerBg = if (sheetColors.isDark) Color(0xFF162436) else Color(0xFFE8F0FE)
+    val accentBlue = if (sheetColors.isDark) Color(0xFF60A5FA) else Color(0xFF1A73E8)
+    val textPrimary = if (sheetColors.isDark) Color(0xFFDBEAFE) else Color(0xFF1E293B)
+    val chipSurface = if (sheetColors.isDark) Color(0xFF1E293B) else Color.White
     val lastColLetter = CellCoord.colToLetters(metrics.lastColOfFirstPage)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color(0xFFE8F0FE))
-            .border(0.5.dp, Color(0xFF1A73E8).copy(alpha = 0.3f))
+            .background(bannerBg)
+            .border(0.5.dp, accentBlue.copy(alpha = 0.3f))
             .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1047,18 +1052,18 @@ private fun PageLayoutStatusBanner(
             text = state.sheetViewMode.label,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
-            color = Color(0xFF1A73E8)
+            color = accentBlue
         )
         Text(
             text = "${state.pageOrientation.label} • ${state.pagePaperSize.label} • 1 Page: A–$lastColLetter (${metrics.firstPageColCount} cols) × ${metrics.rowsPerPage} rows",
             style = MaterialTheme.typography.labelSmall,
-            color = Color(0xFF1E293B),
+            color = textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
         Surface(
-            color = if (state.pageOrientation == PageOrientation.PORTRAIT) Color(0xFF1A73E8) else Color.White,
+            color = if (state.pageOrientation == PageOrientation.PORTRAIT) accentBlue else chipSurface,
             shape = RoundedCornerShape(4.dp),
             modifier = Modifier
                 .size(24.dp)
@@ -1070,13 +1075,13 @@ private fun PageLayoutStatusBanner(
                 Icon(
                     Icons.Default.CropPortrait,
                     contentDescription = "Portrait",
-                    tint = if (state.pageOrientation == PageOrientation.PORTRAIT) Color.White else Color(0xFF1A73E8),
+                    tint = if (state.pageOrientation == PageOrientation.PORTRAIT) Color.White else accentBlue,
                     modifier = Modifier.size(14.dp)
                 )
             }
         }
         Surface(
-            color = if (state.pageOrientation == PageOrientation.LANDSCAPE) Color(0xFF1A73E8) else Color.White,
+            color = if (state.pageOrientation == PageOrientation.LANDSCAPE) accentBlue else chipSurface,
             shape = RoundedCornerShape(4.dp),
             modifier = Modifier
                 .size(24.dp)
@@ -1088,7 +1093,7 @@ private fun PageLayoutStatusBanner(
                 Icon(
                     Icons.Default.CropLandscape,
                     contentDescription = "Landscape",
-                    tint = if (state.pageOrientation == PageOrientation.LANDSCAPE) Color.White else Color(0xFF1A73E8),
+                    tint = if (state.pageOrientation == PageOrientation.LANDSCAPE) Color.White else accentBlue,
                     modifier = Modifier.size(14.dp)
                 )
             }
@@ -1103,14 +1108,14 @@ private fun PageLayoutStatusBanner(
                     .clickable { onSetPageScalePercent(state.pageScalePercent - 10) },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.Remove, contentDescription = "Scale Down", tint = Color(0xFF1A73E8), modifier = Modifier.size(13.dp))
+                Icon(Icons.Default.Remove, contentDescription = "Scale Down", tint = accentBlue, modifier = Modifier.size(13.dp))
             }
             Text(
                 text = "${state.pageScalePercent}%",
                 fontFamily = JetBrainsMonoFontFamily,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = Color(0xFF1A73E8),
+                color = accentBlue,
                 modifier = Modifier.clickable { onSetPageScalePercent(100) }
             )
             Box(
@@ -1119,7 +1124,7 @@ private fun PageLayoutStatusBanner(
                     .clickable { onSetPageScalePercent(state.pageScalePercent + 10) },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.Add, contentDescription = "Scale Up", tint = Color(0xFF1A73E8), modifier = Modifier.size(13.dp))
+                Icon(Icons.Default.Add, contentDescription = "Scale Up", tint = accentBlue, modifier = Modifier.size(13.dp))
             }
         }
         Box(
@@ -1129,7 +1134,7 @@ private fun PageLayoutStatusBanner(
                 .clickable(onClick = onExitPageView),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Default.Close, contentDescription = "Exit Page View", tint = Color(0xFF475569), modifier = Modifier.size(14.dp))
+            Icon(Icons.Default.Close, contentDescription = "Exit Page View", tint = textPrimary.copy(alpha = 0.7f), modifier = Modifier.size(14.dp))
         }
     }
 }

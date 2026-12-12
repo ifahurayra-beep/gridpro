@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.CropLandscape
 import androidx.compose.material.icons.filled.CropPortrait
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.ExpandLess
@@ -57,6 +58,7 @@ import androidx.compose.material.icons.filled.FormatItalic
 import androidx.compose.material.icons.filled.Functions
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Percent
 import androidx.compose.material.icons.filled.PieChart
@@ -112,6 +114,7 @@ import com.example.ui.SheetViewMode
 import com.example.ui.SyncStatus
 import com.example.ui.WorkspaceUiState
 import com.example.ui.computePageLayoutMetrics
+import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.CellFillAmber
 import com.example.ui.theme.CellFillCoral
 import com.example.ui.theme.CellFillMint
@@ -171,7 +174,10 @@ fun DesktopRibbonHeader(
     onSetPagePaperSize: (PagePaperSize) -> Unit,
     onSetPageMargins: (PageMargins) -> Unit,
     onSetPageScalePercent: (Int) -> Unit,
-    onSetSheetViewMode: (SheetViewMode) -> Unit
+    onSetSheetViewMode: (SheetViewMode) -> Unit,
+    themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    onToggleDarkMode: () -> Unit = {},
+    onSetThemeMode: (AppThemeMode) -> Unit = {}
 ) {
     val sheetColors = LocalSpreadsheetColors.current
     val activeCellStyle = state.cells[state.activeCell.toA1()]?.style
@@ -280,6 +286,13 @@ fun DesktopRibbonHeader(
                 )
             }
 
+            QuickAccessIcon(
+                icon = if (sheetColors.isDark) Icons.Default.LightMode else Icons.Default.DarkMode,
+                description = if (sheetColors.isDark) "Switch to Light Mode" else "Switch to Dark Mode",
+                onClick = onToggleDarkMode,
+                testTag = "qat_dark_mode"
+            )
+
             var accountMenuOpen by remember { mutableStateOf(false) }
             Box {
                 Surface(
@@ -333,6 +346,32 @@ fun DesktopRibbonHeader(
                         onClick = {
                             accountMenuOpen = false
                             onShowShortcuts()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                when (themeMode) {
+                                    AppThemeMode.SYSTEM -> "Theme: System (Auto)"
+                                    AppThemeMode.DARK -> "Theme: Dark"
+                                    AppThemeMode.LIGHT -> "Theme: Light"
+                                }
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = if (sheetColors.isDark) Icons.Default.LightMode else Icons.Default.DarkMode,
+                                contentDescription = null
+                            )
+                        },
+                        onClick = {
+                            val next = when (themeMode) {
+                                AppThemeMode.SYSTEM -> AppThemeMode.DARK
+                                AppThemeMode.DARK -> AppThemeMode.LIGHT
+                                AppThemeMode.LIGHT -> AppThemeMode.SYSTEM
+                            }
+                            onSetThemeMode(next)
+                            accountMenuOpen = false
                         }
                     )
                     HorizontalDivider()
@@ -688,6 +727,13 @@ fun DesktopRibbonHeader(
                                 "Formulas",
                                 active = state.showFormulas,
                                 onClick = onToggleShowFormulas
+                            )
+                            RibbonToggleButton(
+                                icon = if (sheetColors.isDark) Icons.Default.LightMode else Icons.Default.DarkMode,
+                                label = if (sheetColors.isDark) "Light Mode" else "Dark Mode",
+                                active = sheetColors.isDark,
+                                onClick = onToggleDarkMode,
+                                testTag = "ribbon_dark_mode"
                             )
                         }
                         RibbonDivider()

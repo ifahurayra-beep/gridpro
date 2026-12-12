@@ -217,7 +217,11 @@ fun FormulaBar(
                 textStyle = TextStyle(
                     fontFamily = JetBrainsMonoFontFamily,
                     fontSize = 13.sp,
-                    color = if (isFormula) FormulaAccentBlue else MaterialTheme.colorScheme.onSurface
+                    color = when {
+                        isFormula && sheetColors.isDark -> androidx.compose.ui.graphics.Color(0xFF60A5FA)
+                        isFormula -> FormulaAccentBlue
+                        else -> MaterialTheme.colorScheme.onSurface
+                    }
                 ),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),

@@ -16,6 +16,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -94,6 +95,7 @@ import com.example.ui.components.SheetTabsBar
 import com.example.ui.components.SpreadsheetGrid
 import com.example.ui.findActivity
 import com.example.ui.signOutUser
+import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.ExcelEmeraldDeep
 import com.example.ui.theme.GridProTheme
 import com.example.ui.theme.LocalSpreadsheetColors
@@ -115,8 +117,33 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val initialWorkbookId = intent?.getStringExtra(EXTRA_WORKBOOK_ID)
         setContent {
-            GridProTheme {
-                AppNavigation(initialWorkbookId = initialWorkbookId)
+            val prefs = remember { getSharedPreferences("gridpro_prefs", Context.MODE_PRIVATE) }
+            var themeMode by remember {
+                val saved = prefs.getString("app_theme_mode", AppThemeMode.SYSTEM.name)
+                mutableStateOf(
+                    AppThemeMode.entries.firstOrNull { it.name == saved } ?: AppThemeMode.SYSTEM
+                )
+            }
+            val setThemeMode: (AppThemeMode) -> Unit = { mode ->
+                themeMode = mode
+                prefs.edit().putString("app_theme_mode", mode.name).apply()
+            }
+            val systemDark = isSystemInDarkTheme()
+            val isCurrentlyDark = when (themeMode) {
+                AppThemeMode.SYSTEM -> systemDark
+                AppThemeMode.DARK -> true
+                AppThemeMode.LIGHT -> false
+            }
+            val toggleDarkMode: () -> Unit = {
+                setThemeMode(if (isCurrentlyDark) AppThemeMode.LIGHT else AppThemeMode.DARK)
+            }
+            GridProTheme(themeMode = themeMode) {
+                AppNavigation(
+                    initialWorkbookId = initialWorkbookId,
+                    themeMode = themeMode,
+                    onToggleDarkMode = toggleDarkMode,
+                    onSetThemeMode = setThemeMode
+                )
             }
         }
     }
@@ -171,7 +198,10 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun AppNavigation(
     initialWorkbookId: String?,
-    auth: FirebaseAuth? = null
+    auth: FirebaseAuth? = null,
+    themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    onToggleDarkMode: () -> Unit = {},
+    onSetThemeMode: (AppThemeMode) -> Unit = {}
 ) {
     val context = LocalContext.current
     val resolvedAuth = remember(auth, context) {
@@ -226,7 +256,10 @@ fun AppNavigation(
                 SpreadsheetWorkspaceScreen(
                     viewModel = viewModel,
                     userEmail = null,
-                    onRequestSignIn = { showSignInScreen = true }
+                    onRequestSignIn = { showSignInScreen = true },
+                    themeMode = themeMode,
+                    onToggleDarkMode = onToggleDarkMode,
+                    onSetThemeMode = onSetThemeMode
                 )
             }
         }
@@ -251,7 +284,10 @@ fun AppNavigation(
                 SpreadsheetWorkspaceScreen(
                     viewModel = viewModel,
                     userEmail = user.email,
-                    onRequestSignIn = {}
+                    onRequestSignIn = {},
+                    themeMode = themeMode,
+                    onToggleDarkMode = onToggleDarkMode,
+                    onSetThemeMode = onSetThemeMode
                 )
             }
         }
@@ -263,7 +299,10 @@ fun AppNavigation(
 fun SpreadsheetWorkspaceScreen(
     viewModel: SpreadsheetViewModel,
     userEmail: String?,
-    onRequestSignIn: () -> Unit
+    onRequestSignIn: () -> Unit,
+    themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    onToggleDarkMode: () -> Unit = {},
+    onSetThemeMode: (AppThemeMode) -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -538,7 +577,10 @@ fun SpreadsheetWorkspaceScreen(
                     onSetPagePaperSize = viewModel::setPagePaperSize,
                     onSetPageMargins = viewModel::setPageMargins,
                     onSetPageScalePercent = viewModel::setPageScalePercent,
-                    onSetSheetViewMode = viewModel::setSheetViewMode
+                    onSetSheetViewMode = viewModel::setSheetViewMode,
+                    themeMode = themeMode,
+                    onToggleDarkMode = onToggleDarkMode,
+                    onSetThemeMode = onSetThemeMode
                 )
 
                 FormulaBar(
