@@ -98,6 +98,7 @@ import com.example.ui.theme.ExcelEmeraldDeep
 import com.example.ui.theme.GridProTheme
 import com.example.ui.theme.LocalSpreadsheetColors
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -170,20 +171,28 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun AppNavigation(
     initialWorkbookId: String?,
-    auth: FirebaseAuth = Firebase.auth
+    auth: FirebaseAuth? = null
 ) {
-    var currentUser by remember { mutableStateOf(auth.currentUser) }
+    val context = LocalContext.current
+    val resolvedAuth = remember(auth, context) {
+        auth ?: if (FirebaseApp.getApps(context).isNotEmpty()) Firebase.auth else null
+    }
+    var currentUser by remember(resolvedAuth) { mutableStateOf(resolvedAuth?.currentUser) }
     var showSignInScreen by remember { mutableStateOf(false) }
 
-    DisposableEffect(auth) {
-        val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
-            currentUser = firebaseAuth.currentUser
-            if (firebaseAuth.currentUser != null) {
-                showSignInScreen = false
+    DisposableEffect(resolvedAuth) {
+        if (resolvedAuth == null) {
+            onDispose { }
+        } else {
+            val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+                currentUser = firebaseAuth.currentUser
+                if (firebaseAuth.currentUser != null) {
+                    showSignInScreen = false
+                }
             }
+            resolvedAuth.addAuthStateListener(listener)
+            onDispose { resolvedAuth.removeAuthStateListener(listener) }
         }
-        auth.addAuthStateListener(listener)
-        onDispose { auth.removeAuthStateListener(listener) }
     }
 
     val user = currentUser
@@ -193,13 +202,13 @@ fun AppNavigation(
             AuthScreen(
                 onAuthSuccess = {
                     showSignInScreen = false
-                    currentUser = auth.currentUser
+                    currentUser = resolvedAuth?.currentUser
                 },
                 onContinueWithoutSignIn = { showSignInScreen = false },
                 autoAttemptOnLaunch = false
             )
         }
-        user == null -> {
+        user == null || resolvedAuth == null -> {
             key("local") {
                 val viewModel: SpreadsheetViewModel = viewModel(
                     key = "local",
@@ -232,7 +241,7 @@ fun AppNavigation(
                             val dbId = app.getString(R.string.firestore_database_id)
                             val db = FirebaseFirestore.getInstance(dbId)
                             SpreadsheetViewModel(
-                                repository = WorkbookRepository(db, auth),
+                                repository = WorkbookRepository(db, resolvedAuth),
                                 currentUserId = uid,
                                 initialWorkbookId = initialWorkbookId
                             )
