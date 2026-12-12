@@ -16,6 +16,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Functions
@@ -75,30 +76,34 @@ fun FormulaBar(
 
     val rangeLabel = state.selectedRange.toA1Range()
     val isFormula = state.editorText.trimStart().startsWith("=")
-    val barHeight = if (isDenseDesktop) 36.dp else 44.dp
-    val fieldHeight = if (isDenseDesktop) 28.dp else 34.dp
+    val barHeight = if (isDenseDesktop) 34.dp else 40.dp
+    val fieldHeight = if (isDenseDesktop) 26.dp else 30.dp
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(barHeight)
-            .background(sheetColors.ribbonSurface)
-            .padding(horizontal = 8.dp, vertical = if (isDenseDesktop) 3.dp else 4.dp),
+            .background(sheetColors.ribbonBg)
+            .padding(horizontal = 6.dp, vertical = if (isDenseDesktop) 3.dp else 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        // Excel Name Box (click to jump to any cell or range)
+        // Classic PC Excel Name Box (click to jump to any cell or range)
         Surface(
-            color = sheetColors.ribbonBg,
-            shape = RoundedCornerShape(6.dp),
+            color = sheetColors.sheetCanvas,
+            shape = RoundedCornerShape(4.dp),
             modifier = Modifier
-                .width(if (isDenseDesktop) 78.dp else 86.dp)
+                .width(if (isDenseDesktop) 74.dp else 84.dp)
                 .height(fieldHeight)
-                .border(1.dp, sheetColors.gridLine, RoundedCornerShape(6.dp))
+                .border(1.dp, sheetColors.gridLine, RoundedCornerShape(4.dp))
                 .clickable { showJumpDialog = true }
                 .testTag("name_box")
         ) {
-            Box(contentAlignment = Alignment.Center) {
+            Row(
+                modifier = Modifier.padding(start = 8.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
                 Text(
                     text = rangeLabel,
                     fontFamily = JetBrainsMonoFontFamily,
@@ -107,77 +112,91 @@ fun FormulaBar(
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1
                 )
-            }
-        }
-
-        // Cancel & Commit buttons when editing
-        if (state.isEditingCell) {
-            IconButton(
-                onClick = {
-                    onCancel()
-                    onRequestGridFocus()
-                },
-                modifier = Modifier
-                    .size(32.dp)
-                    .testTag("formula_cancel_button")
-            ) {
                 Icon(
-                    Icons.Default.Close,
-                    contentDescription = "Cancel Edit",
-                    tint = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-            IconButton(
-                onClick = {
-                    onCommit()
-                    onRequestGridFocus()
-                },
-                modifier = Modifier
-                    .size(32.dp)
-                    .testTag("formula_commit_button")
-            ) {
-                Icon(
-                    Icons.Default.Check,
-                    contentDescription = "Commit Edit",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-        }
-
-        // fx button
-        Surface(
-            color = sheetColors.ribbonBg,
-            shape = RoundedCornerShape(6.dp),
-            modifier = Modifier
-                .size(fieldHeight)
-                .border(1.dp, sheetColors.gridLine, RoundedCornerShape(6.dp))
-                .clickable(onClick = onOpenFunctionPicker)
-                .testTag("formula_fx_button")
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Default.Functions,
-                    contentDescription = "Insert Function",
-                    tint = MaterialTheme.colorScheme.primary,
+                    imageVector = Icons.Default.ArrowDropDown,
+                    contentDescription = "Go To Cell",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(16.dp)
                 )
             }
         }
 
-        VerticalDivider(modifier = Modifier.height(if (isDenseDesktop) 20.dp else 24.dp), color = sheetColors.gridLine)
+        // Classic PC Excel [ ✕  ✓  fx ] Strip
+        Row(
+            modifier = Modifier
+                .height(fieldHeight)
+                .background(sheetColors.sheetCanvas, RoundedCornerShape(4.dp))
+                .border(1.dp, sheetColors.gridLine, RoundedCornerShape(4.dp))
+                .padding(horizontal = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(
+                onClick = {
+                    if (state.isEditingCell) {
+                        onCancel()
+                        onRequestGridFocus()
+                    }
+                },
+                enabled = state.isEditingCell,
+                modifier = Modifier
+                    .size(26.dp)
+                    .testTag("formula_cancel_button")
+            ) {
+                Icon(
+                    Icons.Default.Close,
+                    contentDescription = "Cancel Edit",
+                    tint = if (state.isEditingCell) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+            IconButton(
+                onClick = {
+                    if (state.isEditingCell) {
+                        onCommit()
+                        onRequestGridFocus()
+                    }
+                },
+                enabled = state.isEditingCell,
+                modifier = Modifier
+                    .size(26.dp)
+                    .testTag("formula_commit_button")
+            ) {
+                Icon(
+                    Icons.Default.Check,
+                    contentDescription = "Commit Edit",
+                    tint = if (state.isEditingCell) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+            VerticalDivider(
+                modifier = Modifier.height(16.dp),
+                color = sheetColors.gridLine
+            )
+            IconButton(
+                onClick = onOpenFunctionPicker,
+                modifier = Modifier
+                    .size(26.dp)
+                    .testTag("formula_fx_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Functions,
+                    contentDescription = "Insert Function",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+        }
 
         // Formula Input Field
         Box(
             modifier = Modifier
                 .weight(1f)
                 .height(fieldHeight)
-                .background(sheetColors.sheetCanvas, RoundedCornerShape(6.dp))
+                .background(sheetColors.sheetCanvas, RoundedCornerShape(4.dp))
                 .border(
                     width = if (state.isEditingCell) 1.5.dp else 1.dp,
                     color = if (state.isEditingCell) sheetColors.selectionBorder else sheetColors.gridLine,
-                    shape = RoundedCornerShape(6.dp)
+                    shape = RoundedCornerShape(4.dp)
                 )
                 .padding(horizontal = 10.dp),
             contentAlignment = Alignment.CenterStart

@@ -54,6 +54,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
@@ -81,6 +82,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -88,6 +90,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.CellAlign
 import com.example.data.CellCoord
 import com.example.data.CellFillToken
+import com.example.data.CellFontFamily
 import com.example.data.CellNumberFormat
 import com.example.engine.CellValue
 import com.example.ui.PageLayoutMetrics
@@ -108,6 +111,7 @@ import com.example.ui.theme.CellFillSlateDark
 import com.example.ui.theme.ErrorRed
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalSpreadsheetColors
+import com.example.ui.theme.resolveCellFontFamily
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import kotlin.math.hypot
@@ -137,17 +141,17 @@ fun SpreadsheetGrid(
     onSetPageOrientation: (PageOrientation) -> Unit,
     onSetPageScalePercent: (Int) -> Unit,
     onSetSheetViewMode: (SheetViewMode) -> Unit,
+    horizontalScrollState: ScrollState = rememberScrollState(),
     modifier: Modifier = Modifier
 ) {
     val sheetColors = LocalSpreadsheetColors.current
     val density = LocalDensity.current
-    val horizontalScrollState = rememberScrollState()
     val verticalListState = rememberLazyListState()
 
     val zoom = state.zoomScale
-    val rowHeaderWidth = (44 * zoom).dp
-    val colHeaderHeight = (26 * zoom).dp
-    val rowHeight = (28 * zoom).dp
+    val rowHeaderWidth = (38 * zoom).dp
+    val colHeaderHeight = (24 * zoom).dp
+    val rowHeight = (26 * zoom).dp
     val colCount = state.colCount.toInt()
     val rowCount = state.rowCount.toInt()
     val frozenRows = state.frozenRows.toInt().coerceIn(0, minOf(4, rowCount - 1))
@@ -366,24 +370,29 @@ fun SpreadsheetGrid(
                     .height(colHeaderHeight)
                     .background(sheetColors.headerBg)
             ) {
-                // Corner Select-All Cell
+                // Corner Select-All Cell (classic PC Excel diagonal triangle)
+                val triangleColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f)
                 Box(
                     modifier = Modifier
                         .width(rowHeaderWidth)
                         .fillMaxHeight()
                         .border(0.5.dp, sheetColors.gridLine)
+                        .drawWithContent {
+                            drawContent()
+                            val pad = 4.dp.toPx()
+                            val triSize = 9.dp.toPx()
+                            val path = Path().apply {
+                                moveTo(size.width - pad, size.height - pad)
+                                lineTo(size.width - pad - triSize, size.height - pad)
+                                lineTo(size.width - pad, size.height - pad - triSize)
+                                close()
+                            }
+                            drawPath(path, color = triangleColor)
+                        }
                         .pointerHoverIcon(PointerIcon.Hand)
                         .clickable(onClick = onSelectAll)
-                        .testTag("grid_select_all_corner"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.SelectAll,
-                        contentDescription = "Select All",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(13.dp)
-                    )
-                }
+                        .testTag("grid_select_all_corner")
+                )
 
                 // Frozen Left Column Headers
                 for (c in 0 until frozenCols) {
@@ -432,11 +441,7 @@ fun SpreadsheetGrid(
 
             // 2. Frozen Top Rows (if frozenRows > 0)
             if (frozenRows > 0) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, sheetColors.selectionBorder.copy(alpha = 0.45f))
-                ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
                     for (r in 0 until frozenRows) {
                         GridDataRow(
                             rowIndex = r,
@@ -464,6 +469,10 @@ fun SpreadsheetGrid(
                             }
                         )
                     }
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                        thickness = 1.dp
+                    )
                 }
             }
 
@@ -589,6 +598,15 @@ private fun ColumnHeaderCell(
             .border(0.5.dp, sheetColors.gridLine)
             .drawWithContent {
                 drawContent()
+                if (isActive) {
+                    val accentPx = 2.dp.toPx()
+                    drawLine(
+                        color = sheetColors.selectionBorder,
+                        start = Offset(0f, size.height - accentPx / 2f),
+                        end = Offset(size.width, size.height - accentPx / 2f),
+                        strokeWidth = accentPx
+                    )
+                }
                 if (showPageBreakRight) {
                     val strokePx = 2.dp.toPx()
                     drawLine(
@@ -681,6 +699,15 @@ private fun GridDataRow(
                 .border(0.5.dp, sheetColors.gridLine)
                 .drawWithContent {
                     drawContent()
+                    if (isRowActive) {
+                        val accentPx = 2.dp.toPx()
+                        drawLine(
+                            color = sheetColors.selectionBorder,
+                            start = Offset(size.width - accentPx / 2f, 0f),
+                            end = Offset(size.width - accentPx / 2f, size.height),
+                            strokeWidth = accentPx
+                        )
+                    }
                     if (isPageRowEnd) {
                         val strokePx = 2.dp.toPx()
                         drawLine(
@@ -904,6 +931,12 @@ private fun GridCell(
             else -> Alignment.CenterStart
         }
     ) {
+        val cellFontFamily = resolveCellFontFamily(
+            token = cellData?.style?.fontFamily ?: CellFontFamily.DEFAULT,
+            isNumericOrFormula = isNumeric || evalCell?.isFormula == true || state.showFormulas
+        )
+        val cellFontSize = ((cellData?.style?.fontSizeSp ?: 12).toFloat() * zoom).sp
+
         if (isInlineEditing) {
             val focusRequester = remember { FocusRequester() }
             var textFieldValue by remember(key, isInlineEditing) {
@@ -933,8 +966,12 @@ private fun GridCell(
                 },
                 singleLine = true,
                 textStyle = TextStyle(
-                    fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = (12f * zoom).sp,
+                    fontFamily = if ((cellData?.style?.fontFamily ?: CellFontFamily.DEFAULT) == CellFontFamily.DEFAULT) {
+                        JetBrainsMonoFontFamily
+                    } else {
+                        cellFontFamily
+                    },
+                    fontSize = cellFontSize,
                     color = MaterialTheme.colorScheme.onSurface
                 ),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
@@ -973,19 +1010,18 @@ private fun GridCell(
                     .testTag("inline_cell_editor")
             )
         } else {
+            val wrap = cellData?.style?.wrapText == true
             Text(
                 text = displayString,
-                fontFamily = if (isNumeric || evalCell?.isFormula == true || state.showFormulas) {
-                    JetBrainsMonoFontFamily
-                } else {
-                    MaterialTheme.typography.bodySmall.fontFamily
-                },
-                fontSize = (12f * zoom).sp,
+                fontFamily = cellFontFamily,
+                fontSize = cellFontSize,
                 fontWeight = if (cellData?.style?.bold == true) FontWeight.Bold else FontWeight.Normal,
                 fontStyle = if (cellData?.style?.italic == true) FontStyle.Italic else FontStyle.Normal,
+                textDecoration = if (cellData?.style?.underline == true) TextDecoration.Underline else TextDecoration.None,
                 color = if (evalCell?.isError == true) ErrorRed else MaterialTheme.colorScheme.onSurface,
                 textAlign = textAlign,
-                maxLines = 1,
+                softWrap = wrap,
+                maxLines = if (wrap) 3 else 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -1013,13 +1049,14 @@ private fun GridCell(
             }
         }
 
-        // Fill-handle corner square on active cell
+        // Classic PC Excel square fill-handle on active cell bottom-right corner
         if (isActive && !isInlineEditing) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .size(6.dp)
-                    .background(sheetColors.selectionBorder, CircleShape)
+                    .size(5.5.dp)
+                    .background(sheetColors.selectionBorder)
+                    .border(0.75.dp, sheetColors.sheetCanvas)
             )
         }
     }

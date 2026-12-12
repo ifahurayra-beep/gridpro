@@ -9,6 +9,7 @@ import com.example.data.CellAlign
 import com.example.data.CellCoord
 import com.example.data.CellData
 import com.example.data.CellFillToken
+import com.example.data.CellFontFamily
 import com.example.data.CellNumberFormat
 import com.example.data.CellRange
 import com.example.data.CellStyle
@@ -104,8 +105,8 @@ data class WorkspaceUiState(
     val activeSheetName: String = "Sheet1",
     val rowCount: Long = 50L,
     val colCount: Long = 26L,
-    val frozenRows: Long = 1L,
-    val frozenCols: Long = 1L,
+    val frozenRows: Long = 0L,
+    val frozenCols: Long = 0L,
     val cells: Map<String, CellData> = emptyMap(),
     val evaluatedWorkbook: Map<String, Map<String, EvaluatedCell>> = emptyMap(),
     val charts: List<ChartConfig> = emptyList(),
@@ -123,6 +124,7 @@ data class WorkspaceUiState(
     val showFormulas: Boolean = false,
     val tabletopSplit: Boolean = false,
     val findBarVisible: Boolean = false,
+    val autoSaveEnabled: Boolean = true,
     val sheetViewMode: SheetViewMode = SheetViewMode.NORMAL,
     val pageOrientation: PageOrientation = PageOrientation.PORTRAIT,
     val pagePaperSize: PagePaperSize = PagePaperSize.A4,
@@ -400,9 +402,18 @@ class SpreadsheetViewModel(
     }
 
     private fun scheduleAutoSave() {
+        if (!_workspace.value.autoSaveEnabled) return
         autoSaveJob?.cancel()
         autoSaveJob = viewModelScope.launch {
             delay(850L)
+            saveNow(silent = true)
+        }
+    }
+
+    fun toggleAutoSave() {
+        val next = !_workspace.value.autoSaveEnabled
+        _workspace.update { it.copy(autoSaveEnabled = next) }
+        if (next && _workspace.value.syncStatus == SyncStatus.DIRTY) {
             saveNow(silent = true)
         }
     }
@@ -801,6 +812,14 @@ class SpreadsheetViewModel(
         updateSelectedStyle { style, allMatch -> style.copy(italic = !allMatch) }
     }
 
+    fun toggleUnderline() {
+        updateSelectedStyle { style, allMatch -> style.copy(underline = !allMatch) }
+    }
+
+    fun toggleWrapText() {
+        updateSelectedStyle { style, allMatch -> style.copy(wrapText = !allMatch) }
+    }
+
     fun setAlign(align: CellAlign) {
         applyStyleTransform { it.copy(align = align) }
     }
@@ -811,6 +830,21 @@ class SpreadsheetViewModel(
 
     fun setFillToken(token: CellFillToken) {
         applyStyleTransform { it.copy(bg = token) }
+    }
+
+    fun setFontFamily(fontFamily: CellFontFamily) {
+        applyStyleTransform { it.copy(fontFamily = fontFamily) }
+    }
+
+    fun setFontSize(sizeSp: Int) {
+        val clamped = sizeSp.coerceIn(8, 28)
+        applyStyleTransform { it.copy(fontSizeSp = clamped) }
+    }
+
+    fun stepFontSize(delta: Int) {
+        val activeSize = _workspace.value.cells[_workspace.value.activeCell.toA1()]?.style?.fontSizeSp ?: 12
+        val target = (activeSize + delta).coerceIn(8, 28)
+        applyStyleTransform { it.copy(fontSizeSp = target) }
     }
 
     fun clearFormatting() {

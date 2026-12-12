@@ -7,6 +7,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.CellFontFamily
 
 val PlusJakartaSansFontFamily = FontFamily(
     Font(R.font.plus_jakarta_sans, FontWeight.Normal),
@@ -20,6 +21,43 @@ val JetBrainsMonoFontFamily = FontFamily(
     Font(R.font.jetbrains_mono, FontWeight.Medium),
     Font(R.font.jetbrains_mono, FontWeight.Bold)
 )
+
+val OpenSansFontFamily = FontFamily(
+    Font(R.font.open_sans, FontWeight.Normal),
+    Font(R.font.open_sans, FontWeight.SemiBold),
+    Font(R.font.open_sans, FontWeight.Bold)
+)
+
+val LatoFontFamily = FontFamily(
+    Font(R.font.lato, FontWeight.Normal),
+    Font(R.font.lato, FontWeight.Bold)
+)
+
+val MerriweatherFontFamily = FontFamily(
+    Font(R.font.merriweather, FontWeight.Normal),
+    Font(R.font.merriweather, FontWeight.Bold)
+)
+
+val PlayfairDisplayFontFamily = FontFamily(
+    Font(R.font.playfair_display, FontWeight.Normal),
+    Font(R.font.playfair_display, FontWeight.Bold)
+)
+
+val NotoSansBengaliFontFamily = FontFamily(
+    Font(R.font.noto_sans_bengali, FontWeight.Normal),
+    Font(R.font.noto_sans_bengali, FontWeight.Bold)
+)
+
+fun resolveCellFontFamily(token: CellFontFamily, isNumericOrFormula: Boolean): FontFamily =
+    when (token) {
+        CellFontFamily.DEFAULT -> if (isNumericOrFormula) JetBrainsMonoFontFamily else PlusJakartaSansFontFamily
+        CellFontFamily.OPEN_SANS -> OpenSansFontFamily
+        CellFontFamily.LATO -> LatoFontFamily
+        CellFontFamily.MERRIWEATHER -> MerriweatherFontFamily
+        CellFontFamily.PLAYFAIR -> PlayfairDisplayFontFamily
+        CellFontFamily.JETBRAINS_MONO -> JetBrainsMonoFontFamily
+        CellFontFamily.NOTO_BENGALI -> NotoSansBengaliFontFamily
+    }
 
 val Typography = Typography(
     headlineSmall = TextStyle(

@@ -51,15 +51,36 @@ enum class ChartType(val label: String) {
     }
 }
 
+enum class CellFontFamily(val label: String) {
+    DEFAULT("Default"),
+    OPEN_SANS("Open Sans"),
+    LATO("Lato"),
+    MERRIWEATHER("Merriweather"),
+    PLAYFAIR("Playfair"),
+    JETBRAINS_MONO("Mono"),
+    NOTO_BENGALI("বাংলা (Noto)");
+
+    companion object {
+        fun fromRaw(raw: String?): CellFontFamily =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: DEFAULT
+    }
+}
+
 data class CellStyle(
     val bold: Boolean = false,
     val italic: Boolean = false,
+    val underline: Boolean = false,
+    val wrapText: Boolean = false,
     val align: CellAlign = CellAlign.LEFT,
     val format: CellNumberFormat = CellNumberFormat.GENERAL,
-    val bg: CellFillToken = CellFillToken.NONE
+    val bg: CellFillToken = CellFillToken.NONE,
+    val fontFamily: CellFontFamily = CellFontFamily.DEFAULT,
+    val fontSizeSp: Int = 12
 ) {
     fun isDefault(): Boolean =
-        !bold && !italic && align == CellAlign.LEFT && format == CellNumberFormat.GENERAL && bg == CellFillToken.NONE
+        !bold && !italic && !underline && !wrapText &&
+            align == CellAlign.LEFT && format == CellNumberFormat.GENERAL &&
+            bg == CellFillToken.NONE && fontFamily == CellFontFamily.DEFAULT && fontSizeSp == 12
 }
 
 data class CellData(
@@ -70,9 +91,13 @@ data class CellData(
         val map = mutableMapOf<String, Any>("raw" to raw)
         if (style.bold) map["bold"] = true
         if (style.italic) map["italic"] = true
+        if (style.underline) map["underline"] = true
+        if (style.wrapText) map["wrapText"] = true
         if (style.align != CellAlign.LEFT) map["align"] = style.align.name
         if (style.format != CellNumberFormat.GENERAL) map["format"] = style.format.name
         if (style.bg != CellFillToken.NONE) map["bg"] = style.bg.name
+        if (style.fontFamily != CellFontFamily.DEFAULT) map["fontFamily"] = style.fontFamily.name
+        if (style.fontSizeSp != 12) map["fontSizeSp"] = style.fontSizeSp
         return map
     }
 
@@ -82,10 +107,17 @@ data class CellData(
             val raw = map["raw"] as? String ?: ""
             val bold = map["bold"] as? Boolean ?: false
             val italic = map["italic"] as? Boolean ?: false
+            val underline = map["underline"] as? Boolean ?: false
+            val wrapText = map["wrapText"] as? Boolean ?: false
             val align = CellAlign.fromRaw(map["align"] as? String)
             val format = CellNumberFormat.fromRaw(map["format"] as? String)
             val bg = CellFillToken.fromRaw(map["bg"] as? String)
-            return CellData(raw = raw, style = CellStyle(bold, italic, align, format, bg))
+            val fontFamily = CellFontFamily.fromRaw(map["fontFamily"] as? String)
+            val fontSizeSp = (map["fontSizeSp"] as? Number)?.toInt()?.coerceIn(8, 28) ?: 12
+            return CellData(
+                raw = raw,
+                style = CellStyle(bold, italic, underline, wrapText, align, format, bg, fontFamily, fontSizeSp)
+            )
         }
     }
 }
@@ -235,8 +267,8 @@ data class SheetRecord(
     val name: String = "Sheet1",
     val rowCount: Long = 50L,
     val colCount: Long = 26L,
-    val frozenRows: Long = 1L,
-    val frozenCols: Long = 1L,
+    val frozenRows: Long = 0L,
+    val frozenCols: Long = 0L,
     val cells: Map<String, Map<String, Any>> = emptyMap(),
     val charts: List<Map<String, Any>> = emptyList(),
     val columnWidths: Map<String, Long> = emptyMap(),

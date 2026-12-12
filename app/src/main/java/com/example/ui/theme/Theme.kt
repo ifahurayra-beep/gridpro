@@ -20,7 +20,9 @@ data class SpreadsheetColors(
     val gridLine: Color,
     val selectionBorder: Color,
     val selectionFill: Color,
+    val sheetTabsBarBg: Color,
     val statusBarBg: Color,
+    val statusBarText: Color,
     val isDark: Boolean
 )
 
@@ -34,7 +36,9 @@ val LocalSpreadsheetColors = staticCompositionLocalOf {
         gridLine = GridLineLight,
         selectionBorder = ExcelEmerald,
         selectionFill = ExcelEmeraldTint,
+        sheetTabsBarBg = SheetTabsBarLight,
         statusBarBg = StatusBarBgLight,
+        statusBarText = Color(0xFF2A2F2C),
         isDark = false
     )
 }
@@ -107,7 +111,9 @@ fun GridProTheme(
             gridLine = GridLineDark,
             selectionBorder = Color(0xFF4ADE80),
             selectionFill = Color(0xFF123422),
+            sheetTabsBarBg = SheetTabsBarDark,
             statusBarBg = StatusBarBgDark,
+            statusBarText = Color(0xFFD6E0DA),
             isDark = true
         )
     } else {
@@ -120,7 +126,9 @@ fun GridProTheme(
             gridLine = GridLineLight,
             selectionBorder = ExcelEmerald,
             selectionFill = ExcelEmeraldTint,
+            sheetTabsBarBg = SheetTabsBarLight,
             statusBarBg = StatusBarBgLight,
+            statusBarText = Color(0xFF2A2F2C),
             isDark = false
         )
     }

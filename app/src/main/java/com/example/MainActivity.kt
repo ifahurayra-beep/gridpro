@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -316,6 +317,7 @@ fun SpreadsheetWorkspaceScreen(
     var showFindReplaceDialog by remember { mutableStateOf(false) }
     var showRenameWorkbookDialog by remember { mutableStateOf(false) }
     var showRenameSheetDialog by remember { mutableStateOf(false) }
+    val gridHorizontalScrollState = rememberScrollState()
 
     val csvImportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -407,6 +409,9 @@ fun SpreadsheetWorkspaceScreen(
                     }
                     ctrl && event.key == Key.I -> {
                         viewModel.toggleItalic(); true
+                    }
+                    ctrl && event.key == Key.U -> {
+                        viewModel.toggleUnderline(); true
                     }
                     ctrl && event.key == Key.C && !state.isEditingCell -> {
                         viewModel.copySelection(cut = false); true
@@ -534,6 +539,7 @@ fun SpreadsheetWorkspaceScreen(
                     isDenseDesktop = isShortLandscape,
                     onSelectRibbonTab = viewModel::setRibbonTab,
                     onToggleRibbonExpanded = viewModel::toggleRibbonExpanded,
+                    onToggleAutoSave = viewModel::toggleAutoSave,
                     onSaveNow = { viewModel.saveNow(silent = false) },
                     onUndo = viewModel::undo,
                     onRedo = viewModel::redo,
@@ -552,6 +558,11 @@ fun SpreadsheetWorkspaceScreen(
                     onPaste = viewModel::pasteAtSelection,
                     onToggleBold = viewModel::toggleBold,
                     onToggleItalic = viewModel::toggleItalic,
+                    onToggleUnderline = viewModel::toggleUnderline,
+                    onToggleWrapText = viewModel::toggleWrapText,
+                    onSetFontFamily = viewModel::setFontFamily,
+                    onSetFontSize = viewModel::setFontSize,
+                    onStepFontSize = viewModel::stepFontSize,
                     onSetAlign = viewModel::setAlign,
                     onSetNumberFormat = viewModel::setNumberFormat,
                     onSetFillToken = viewModel::setFillToken,
@@ -638,6 +649,7 @@ fun SpreadsheetWorkspaceScreen(
                             onSetPageOrientation = viewModel::setPageOrientation,
                             onSetPageScalePercent = viewModel::setPageScalePercent,
                             onSetSheetViewMode = viewModel::setSheetViewMode,
+                            horizontalScrollState = gridHorizontalScrollState,
                             modifier = Modifier
                                 .weight(0.55f)
                                 .fillMaxWidth()
@@ -696,6 +708,7 @@ fun SpreadsheetWorkspaceScreen(
                             onSetPageOrientation = viewModel::setPageOrientation,
                             onSetPageScalePercent = viewModel::setPageScalePercent,
                             onSetSheetViewMode = viewModel::setSheetViewMode,
+                            horizontalScrollState = gridHorizontalScrollState,
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
@@ -749,6 +762,7 @@ fun SpreadsheetWorkspaceScreen(
                             onSetPageOrientation = viewModel::setPageOrientation,
                             onSetPageScalePercent = viewModel::setPageScalePercent,
                             onSetSheetViewMode = viewModel::setSheetViewMode,
+                            horizontalScrollState = gridHorizontalScrollState,
                             modifier = Modifier.fillMaxSize()
                         )
 
@@ -784,7 +798,9 @@ fun SpreadsheetWorkspaceScreen(
 
                 SheetTabsBar(
                     state = state,
+                    isCompact = isCompact,
                     isDenseDesktop = isShortLandscape,
+                    horizontalScrollState = gridHorizontalScrollState,
                     onSwitchSheet = viewModel::switchSheet,
                     onAddSheet = { viewModel.addSheet() },
                     onRenameActiveSheet = { showRenameSheetDialog = true },

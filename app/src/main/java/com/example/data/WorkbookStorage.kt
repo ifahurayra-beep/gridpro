@@ -441,8 +441,8 @@ class LocalWorkbookStore(context: Context) : WorkbookStorage {
                 name = sheetName.trim().ifBlank { "Sheet${workbook.sheetOrder.size + 1}" }.take(60),
                 rowCount = 50L,
                 colCount = 26L,
-                frozenRows = 1L,
-                frozenCols = 1L,
+                frozenRows = if (initialCells.isEmpty()) 0L else 1L,
+                frozenCols = 0L,
                 cells = initialCells.mapValues { (_, c) -> c.toFirestoreMap() },
                 charts = initialCharts.take(12).map { it.toFirestoreMap() },
                 columnWidths = mapOf("A" to 148L),
@@ -557,9 +557,13 @@ class LocalWorkbookStore(context: Context) : WorkbookStorage {
                             m["raw"] = c.optString("raw", "")
                             if (c.has("bold")) m["bold"] = c.optBoolean("bold")
                             if (c.has("italic")) m["italic"] = c.optBoolean("italic")
+                            if (c.has("underline")) m["underline"] = c.optBoolean("underline")
+                            if (c.has("wrapText")) m["wrapText"] = c.optBoolean("wrapText")
                             if (c.has("align")) m["align"] = c.optString("align")
                             if (c.has("format")) m["format"] = c.optString("format")
                             if (c.has("bg")) m["bg"] = c.optString("bg")
+                            if (c.has("fontFamily")) m["fontFamily"] = c.optString("fontFamily")
+                            if (c.has("fontSizeSp")) m["fontSizeSp"] = c.optInt("fontSizeSp", 12)
                             cells[k] = m
                         }
 
@@ -595,8 +599,8 @@ class LocalWorkbookStore(context: Context) : WorkbookStorage {
                                 name = s.optString("name", "Sheet1"),
                                 rowCount = s.optLong("rowCount", 50L),
                                 colCount = s.optLong("colCount", 26L),
-                                frozenRows = s.optLong("frozenRows", 1L),
-                                frozenCols = s.optLong("frozenCols", 1L),
+                                frozenRows = s.optLong("frozenRows", 0L),
+                                frozenCols = s.optLong("frozenCols", 0L),
                                 cells = cells,
                                 charts = charts,
                                 columnWidths = widths,
